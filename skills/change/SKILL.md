@@ -36,6 +36,7 @@ skip the rest.
 8. **Keep what surprised you.** Only where the code turned out different from what you first assumed, and the next person would assume
    the same. Usually that is nothing or one rule. You have read the code already, so do no new research.
    - The rule is on the default branch: extend or add an entry with `confidence: partial (change)`, cite lines you did not change, `logic accept ID`.
+     About money, access rights or accounts: "Independent check" in the entry format.
    - The rule is new on this branch: `logic wait "<rule>" --at <path>:<start>-<end>`. It is recorded after the merge.
 
 **Report**, in the user's language and in this order: what was changed (`file:line`); what looks related and was left closed; what shared code was touched

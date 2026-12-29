@@ -62,8 +62,9 @@ project's own tests for the affected paths if they can run here.
 
 - "this branch changes its lines": leave the entry. It describes the default branch until this is merged. Name it in the report.
 - "re-read, then accept" (the default branch is checked out): read the new code, correct the entry if needed, `logic accept ID`.
+- Entries you corrected or added about money, access rights or accounts: one "Independent check" ([format](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)) for all of them, at the end.
 - A new rule that would be costly to guess: `logic wait "<rule>" --at <path>:<start>-<end>` on a branch, an entry with `confidence: partial (review)` on
-  the default branch ([format](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)). `WAITING LIST`: end the report
+  the default branch. `WAITING LIST`: end the report
   with the question whether to record the merged rules now, once per conversation, and record them only after a yes.
 
 ## 7. Report

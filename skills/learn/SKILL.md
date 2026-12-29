@@ -48,9 +48,11 @@ Show the map to the user in a few lines, and start with the first domain without
 ## 4. Refute before recording
 
 For each entry, reopen the cited lines and look for a counterexample: another path, an early return, a setting, an older API.
-Correct it or mark the part "not confirmed". Only then `logic accept ID...`, and finish with `logic check`.
+Correct it or mark the part "not confirmed". Only then `logic accept ID...`.
+Entries about money, access rights or accounts also get a `verify:` question, older ones of this domain too. When the domain is done, have
+them checked together by one subagent (entry-format.md, "Independent check"). Finish with `logic check`.
 
 ## 5. Report
 
 Update `map.md`. Tell the user, in their language, which domains are done, the few findings that matter most, what looks wrong in the code
-(reported, not fixed), and what comes next. For a large codebase stop after one or two domains and say so.
+(reported, not fixed), what is not verified, and what comes next. For a large codebase stop after one or two domains and say so.

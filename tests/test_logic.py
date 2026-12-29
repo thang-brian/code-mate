@@ -354,6 +354,84 @@ class Case(unittest.TestCase):
         found = self.run_('find', 'login limit')[1]
         self.assertLess(found.index('PAY-01'), found.index('PAY-02'), 'fully traced entries come first')
 
+    def question(self, text='When is a user locked out? Start: sign-in'):
+        with open(self.entry) as f:
+            t = f.read()
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('- Blocks', 'verify: %s\n- Blocks' % text, 1))
+
+    def brief(self, *a):
+        code, out = self.run_('verify', *a)
+        self.assertEqual(code, 0, out); self.assertIn('questions: ', out)
+        path = out.split('questions: ')[1].split(' (')[0]
+        with open(path) as f:
+            text = f.read()
+        os.remove(path)
+        return text, out
+
+    def test_verify_keeps_the_answer_back_and_lasts_until_a_change(self):
+        self.make()
+        self.assertNotIn('VERIFIED', self.run_('list')[1], 'an old store looks as before')
+        self.assertIn('Nothing to verify', self.run_('verify')[1])
+        self.assertIn('no `verify:` line', self.run_('verify', 'PAY-01')[1])
+        self.question('Is it 5 attempts?')
+        self.assertIn('gives away', self.run_('verify')[1])
+        with open(self.entry) as f:
+            t = f.read()
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('Is it 5 attempts?', 'When is a user locked out? Start: sign-in'))
+        self.assertIn('[NOT VERIFIED]', self.run_('find', 'login')[1])
+        self.assertIn('no second reader was asked', self.run_('verify', 'PAY-01', '--done')[1])
+        text = self.brief()[0]
+        self.assertIn('When is a user locked out?', text)
+        for x in ('Login limit', 'Blocks', 'a.py', '2-4'):
+            self.assertNotIn(x, text)
+        self.assertEqual(self.run_('verify', 'PAY-01', '--done')[0], 0)
+        self.assertIn('[VERIFIED]', self.run_('list')[1]); self.assertIn('second reader on', self.run_('show', 'PAY-01')[1])
+        self.assertIn('Nothing to verify', self.run_('verify')[1]); self.assertIn('nothing changed', self.run_('verify', 'PAY-01')[1])
+        self.assertNotEqual(self.run_('verify', 'PAY-01', '--done')[0], 0, 'one question file, one verification')
+        # shifted lines and a keep: line leave it verified; another statement or new code does not
+        self.write('# new\nimport x\ndef limit():\n    n = 5\n    return n\nend = 1\n')
+        self.assertIn('LINES UPDATED', self.run_('check')[1])
+        with open(self.entry) as f:
+            t = f.read()
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('verify:', 'keep: agreed\nverify:'))
+        self.assertIn('[VERIFIED]', self.run_('list')[1])
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('Blocks after 5', 'Blocks after 5, not for admins'))
+        self.assertIn('[NOT VERIFIED]', self.run_('list')[1])
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('a.py:3-5', 'a.py:2-4'))
+        self.write('import x\ndef limit():\n    n = 6\n    return n\nend = 1\n')
+        self.run_('accept', 'PAY-01')
+        self.assertIn('[NOT VERIFIED]', self.run_('list')[1])
+        self.assertIn('not committed on the default branch', self.run_('verify')[1], 'an edit that is not committed')
+
+    def test_verify_never_records_a_branch(self):
+        d = self.make(); self.question(); main = self.branch(d)
+        self.git(d, 'config', 'init.defaultBranch', main)
+        self.git(d, 'checkout', '-qb', 'work')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\n'); self.git(d, 'commit', '-qam', 'n')
+        tip = subprocess.check_output(['git', '-C', d, 'rev-parse', main]).decode().strip()
+        self.assertIn(tip[:12], self.brief()[0], 'the default branch is read, whatever is checked out')
+        self.assertEqual(self.run_('accept', 'PAY-01', '--here')[0], 0)
+        self.assertIn('not committed on the default branch', self.run_('verify', 'PAY-01', '--done')[1])
+        self.assertIn('[NOT VERIFIED]', self.run_('list')[1]); self.assertIn('Nothing to verify', self.run_('verify')[1])
+        # merged after the second reader was asked: that reader saw the older code
+        self.git(d, 'checkout', '-q', main); self.git(d, 'merge', '-q', 'work')
+        self.assertNotEqual(self.run_('verify', 'PAY-01', '--done')[0], 0)
+        self.brief(); self.assertEqual(self.run_('verify', 'PAY-01', '--done')[0], 0)
+
+    def test_verify_in_batches(self):
+        self.make()
+        with open(self.entry, 'a') as f:
+            f.write(''.join('\n### ACC-0%d · Rule\nverify: Who may do it?\n- x\n- `a.py:5-5`\n' % i for i in range(1, 9)))
+        self.assertIn('accept ACC-01 first', self.run_('verify')[1])
+        self.run_('accept', *['ACC-0%d' % i for i in range(1, 9)])
+        text, out = self.brief()
+        self.assertEqual(text.count('Who may'), 6); self.assertIn('2 more after these: verify ACC-07 ACC-08', out)
+
     def hook(self, name, path=None, **more):
         ev = dict({'session_id': os.path.basename(self.root)}, **more)
         if path:

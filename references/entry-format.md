@@ -32,6 +32,7 @@ Sources:
   Remove the line only after doing that work, then `accept` it.
 - **Kept on purpose.** `keep: <reason>` directly under the heading says that this behaviour is a decision and must not change by
   accident. The guard then asks the user before an edit of the cited lines. Only for decisions the user or the code states.
+- **To be verified.** `verify: <question>` directly under the heading, on entries about money, access rights or accounts. See below.
 - Heading: `### ID · Title`. ID = capital prefix per domain, dash, number. Never reuse an ID. The title states the rule, so a search result alone is useful.
 - Source line: ``- `path:start-end` — why it matters``. Path is relative to the root, always with a range.
 - Cite the few lines that decide the rule (usually 3 to 40), not whole files. Every statement needs a source or the words "not confirmed".
@@ -41,6 +42,24 @@ Sources:
 - Never copy passwords, keys, tokens or personal data. Name the setting instead.
 - Write in the language of the existing entries, or the user's language in a new store. The word before the source list is free.
 - Text under a plain `## Heading` is a note: `find` searches it, `check` does not.
+
+## Independent check
+
+Whoever wrote an entry misses the same exception when checking it. So entries about money, access rights or accounts, and only those,
+are also read by a second agent that does not know the answer. `logic list`, `find` and `show` mark them `[VERIFIED]` or `[NOT VERIFIED]`.
+Older entries without a `verify:` line stay as they are. Add the line when you work on them anyway.
+
+1. Write the question so that it does not hint at the answer, and name where to start:
+   `verify: When, and for whom, does access end after a failed renewal? Start: nightly renewal job, pricing page`.
+   Not "does access really last 7 days?". One question must cover the whole entry.
+2. `accept` the entries, then run `logic verify ID...` **once for all of them**, at the end of the work. It writes the questions to a file and
+   prints one sentence. Give one fresh subagent exactly that sentence: no entry, no summary, not a fork, which has seen the answer.
+3. Compare. For everything that one says and the other does not, open the lines on the default branch: the code decides, not the
+   majority. Correct the entry, put what stays open under "Not confirmed", `accept` it.
+4. `logic verify ID... --done`, only for questions that were answered. Tell the user in one line what the check changed.
+
+It stays verified until its statements or cited lines change. Do not repeat it before that; `--again` is for when the user asks.
+**No subagents here:** do not play the second reader yourself. Leave `[NOT VERIFIED]` and say so once; `logic verify` finds it in a later session.
 
 ## Which branch
 

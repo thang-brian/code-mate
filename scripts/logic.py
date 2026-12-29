@@ -19,6 +19,9 @@ Never changes source code; init and accept write only inside .code-logic/.
                                text that the default branch does not have is refused. --default: the line numbers are those of
                                the default branch; --here: record this branch anyway; --moved: when a shifted text has several
                                copies, take the nearest
+  verify [ID...] [--again]     write the questions of entries with a `verify:` line to a file for a second reader, without the
+                               recorded answers. Without IDs: those not verified yet; --again: also those that are
+  verify ID... --done          the second reader answered, and every difference was settled in the code
   wait [RULE --at PATH:START-END | --drop N...]
                                rules that exist only on this branch: keep one in waiting.md until its code is on the default
                                branch; without arguments: list them, and say which are merged (also by squash or rebase)
@@ -38,6 +41,7 @@ import difflib, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile,
 
 STORE = '.code-logic'
 SRC = re.compile(r'^\s*[-*] `([^`]+):(\d+)-(\d+)`(.*)$')
+VERIFY = re.compile(r'^\s*verify:\s*(.+)$', re.I)
 KEEP = re.compile(r'^\s*keep:\s*(.+)$', re.I)
 PARTIAL = re.compile(r'^\s*confidence:\s*partial\b', re.I)
 CODE = re.compile(r'\.(php|phtml|py|rb|js|jsx|ts|tsx|mjs|cjs|vue|svelte|go|rs|java|kt|kts|scala|cs|c|cc|cpp|h|hpp|m|swift|dart|ex|exs|pl|lua|sql|sh)$', re.I)
@@ -134,7 +138,7 @@ class Store:
             for n, line in enumerate(lines, 1):
                 m = HEAD.match(line)
                 if m:
-                    cur = {'id': m.group(1), 'title': m.group(2), 'ref': name, 'lines': [line], 'src': [], 'partial': False, 'keep': ''}
+                    cur = {'id': m.group(1), 'title': m.group(2), 'ref': name, 'lines': [line], 'src': [], 'partial': False, 'keep': '', 'verify': ''}
                     self.entries.append(cur)
                     continue
                 if re.match(r'^#{1,3} ', line):
@@ -148,6 +152,9 @@ class Store:
                 k = KEEP.match(line)
                 if k:
                     cur['keep'] = k.group(1).strip()
+                v = VERIFY.match(line)
+                if v:
+                    cur['verify'] = v.group(1).strip()
                 s = SRC.match(line)
                 if s:
                     cur['src'].append((s.group(1), int(s.group(2)), int(s.group(3))))
@@ -155,6 +162,13 @@ class Store:
         dup = sorted(set(i for i in ids if ids.count(i) > 1))
         if dup:
             sys.exit('ERROR: duplicate IDs: ' + ', '.join(dup))
+        for e in self.entries:
+            e['verified'] = bool(e['verify']) and self.lock.get('verified', {}).get(e['id'], {}).get('mark') == self.mark(e)
+
+    def mark(self, e):
+        """What a verification covers: the statements and the recorded code, not line numbers, `keep:` or `confidence:`"""
+        text = [' '.join(x.split()) for x in e['lines'] if x.strip() and not SRC.match(x) and not KEEP.match(x) and not PARTIAL.match(x)]
+        return digest(text + sorted(set(self.lock['sources'].get(self.key(e['id'], s), {}).get('hash', '') for s in e['src'])))
 
     def read(self, path):
         if path not in self._files:
@@ -257,6 +271,9 @@ class Store:
     def save(self):
         valid = set(self.key(e['id'], s) for e in self.entries for s in e['src'])
         self.lock['sources'] = dict((k, v) for k, v in self.lock['sources'].items() if k in valid)
+        if 'verified' in self.lock:
+            ids = set(e['id'] for e in self.entries)
+            self.lock['verified'] = dict((k, v) for k, v in self.lock['verified'].items() if k in ids)
         write(self.lockfile, json.dumps(self.lock, ensure_ascii=False, indent=1, sort_keys=True) + '\n')
 
     def bad(self, e):
@@ -380,8 +397,12 @@ class DefaultBranch(Store):
         return 'branch' if any(self.here.state(e['id'], s)[0] in BAD for s in src) else 'ok'
 
 
+def tags(e):
+    return (' [PARTIAL]' if e['partial'] else '') + (' [VERIFIED]' if e['verified'] else ' [NOT VERIFIED]' if e['verify'] else '')
+
+
 def label(e):
-    return '%s · %s (%s)%s' % (e['id'], e['title'], e['ref'], ' [PARTIAL]' if e['partial'] else '')
+    return '%s · %s (%s)%s' % (e['id'], e['title'], e['ref'], tags(e))
 
 
 def pick(st, args):
@@ -400,7 +421,10 @@ def cmd_list(st, args):
         if e['ref'] != ref:
             ref = e['ref']
             print(ref)
-        print('  %s · %s%s' % (e['id'], e['title'], '  [PARTIAL]' if e['partial'] else ''))
+        print('  %s · %s%s' % (e['id'], e['title'], tags(e) and ' ' + tags(e)))
+    asked = [e for e in st.entries if e['verify']]
+    if asked:
+        print('%d of %d entries with a `verify:` line are verified' % (sum(e['verified'] for e in asked), len(asked)))
     print('%d entries (%d partial), %d sources, in %s' % (len(st.entries), sum(e['partial'] for e in st.entries), sum(len(e['src']) for e in st.entries), st.dir))
     return 0
 
@@ -581,6 +605,11 @@ def cmd_show(st, args):
     for e in pick(st, args):
         print('\n'.join(e['lines']).rstrip() + '\n\nSources now:')
         st.report(e, True)
+        if e['verified']:
+            rec = st.lock['verified'][e['id']]
+            print('  verified by a second reader on %s%s' % (rec['date'], ''.join(', %s at %s' % (r, c[:9]) for r, c in sorted(rec['on'].items()))))
+        elif e['verify']:
+            print('  NOT VERIFIED: no second reader has checked this version')
         repos = set(st.repo(s[0]) for s in e['src'])
         for r in sorted(x for x in repos if x):
             rec = st.lock['repos'].get(r)
@@ -741,6 +770,111 @@ def cmd_accept(st, args):
                 st.lock['repos'][r] = {'branch': (b or '').strip(), 'commit': c.strip()}
     st.save()
     print('Recorded %d sources.' % count)
+    return 0
+
+
+BRIEF = """# Questions about this codebase
+
+Answer each question from the code alone. Change no files. Do not open any `%s` folder, run `logic.py` or use a code-mate skill:
+they hold an earlier answer, and yours is only useful if it is independent.
+
+Follow the whole path for each question: entry points, conditions, every writer and reader of the data, and what the user gets.
+Then look for what breaks your answer: another way in, a session or value kept from before, an admin tool, a job, a webhook, an older API.
+The starting points named in a question are not a complete list.
+
+## Code to read
+
+%s
+
+## Questions
+
+%s
+
+## Answer
+
+For each ID, at most 10 lines: the rule, then each condition and exception, with `path:line`. Say what you could not check. Never print a password, key or token.
+"""
+AT_COMMIT = """
+
+Read exactly these commits: `git -C <folder> show <commit>:./<path> | cat -n` and `git -C <folder> grep -n <text> <commit>`. Files on disk and a code
+index can show another branch: use them to find places, not as proof."""
+BATCH = 6
+
+
+def commits(st, main, repos):
+    """Commit of the default branch for each repository; one without a known default branch is left out"""
+    rows = ((r, (st.git(r, 'rev-parse', '-q', '--verify', main.ref(r) or 'HEAD') or '').strip()) for r in repos if r and main.name(r))
+    return dict(x for x in rows if x[1])
+
+
+def unproven(st, main, e, at):
+    """Why this entry cannot be verified at these commits, or ''. Code of an unmerged branch or an uncommitted edit never passes."""
+    if not e['verify']:
+        return 'no `verify:` line with a question'
+    if not e['src']:
+        return 'no source'
+    for s in e['src']:
+        r, rec = st.repo(s[0]), st.lock['sources'].get(st.key(e['id'], s))
+        if not rec:
+            return '%s:%d-%d is not recorded: accept %s first' % (s + (e['id'],))
+        if r and not main.name(r):
+            return NO_DEFAULT % r
+        lines = (lines_at(st, r, at[r], s[0]) if r in at else []) if r else st.read(s[0]) or []
+        if not has_text(lines, s[1], s[2], rec['hash']):
+            return '%s:%d-%d as recorded is not committed on the default branch%s' % (s + (' (%s)' % at[r][:9] if r in at else '',))
+    return ''
+
+
+def cmd_verify(st, args):
+    done, again = '--done' in args, '--again' in args
+    args = [a.upper() for a in args if a not in ('--done', '--again')]
+    if done and not args:
+        sys.exit('verify --done needs the IDs')
+    followed(st, pick(st, args) if args else [e for e in st.entries if e['verify']])
+    main, seen = DefaultBranch(st), st.lock.setdefault('verified', {})
+    sel = pick(st, list(dict.fromkeys(args))) if args else [e for e in st.entries if e['verify'] and (again or not e['verified'])]
+    if done:
+        for e in sel:
+            asked = seen.get(e['id'], {}).get('asked')
+            if asked is None:
+                sys.exit('%s: no second reader was asked since the last verification. Run `verify %s` first. Nothing was recorded.' % (e['id'], e['id']))
+            repos = set(st.repo(s[0]) for s in e['src'])
+            at = dict(commits(st, main, repos - set(asked)), **asked)  # the commits that were read
+            why = unproven(st, main, e, at)
+            if why:
+                sys.exit('%s: %s. Nothing was recorded.' % (e['id'], why))
+            e['on'] = dict((r, at[r]) for r in repos if r)
+        for e in sel:
+            seen[e['id']] = {'mark': st.mark(e), 'on': e['on'], 'date': time.strftime('%Y-%m-%d')}
+        st.save()
+        print('Verified: ' + ', '.join(e['id'] for e in sel))
+        return 0
+    at, ready = commits(st, main, sorted(set(x for x in (st.repo(s[0]) for e in st.entries for s in e['src']) if x))) if sel else {}, []
+    for e in sel:
+        why = 'verified, and nothing changed since' if e['verified'] and not again else unproven(st, main, e, at)
+        body = '\n'.join(x for x in e['lines'] if not VERIFY.match(x) and not SRC.match(x))
+        told = [n for n in re.findall(r'(?<![\w/.-])\d+(?![\w/-])', e['verify']) if re.search(r'(?<!\w)%s(?!\w)' % n, body)]
+        if not why and told:
+            why = 'the question gives away a value of the answer (%s): ask openly' % ', '.join(told)
+        if why:
+            print('%s left out: %s' % (e['id'], why))
+        else:
+            ready.append(e)
+    now, later = ready[:BATCH], ready[BATCH:]
+    if not now:
+        print('Nothing to verify.')
+        return 0
+    where = '\n'.join('- `%s` at commit `%s`' % (os.path.normpath(os.path.join(st.root, r)), c[:12]) for r, c in sorted(at.items()))
+    fd, path = tempfile.mkstemp('.md', 'code-mate-verify-')
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(BRIEF % (STORE, where + AT_COMMIT if where else '- `%s`' % st.root, '\n'.join('- **%s**: %s' % (e['id'], e['verify']) for e in now)))
+    for e in now:
+        seen[e['id']] = dict(seen.get(e['id'], {}), asked=at)
+    st.save()
+    print('questions: %s (%s)' % (path, ', '.join(e['id'] for e in now)))
+    print('Give one fresh subagent, not a fork, only this: "Read %s and follow it." Then compare its answers with the entries.' % path)
+    if later:
+        print('%d more after these: verify %s' % (len(later), ' '.join(e['id'] for e in later)))
     return 0
 
 
@@ -1365,7 +1499,7 @@ def cmd_hook(args):
 
 
 def main():
-    cmds = {'list': cmd_list, 'find': cmd_find, 'show': cmd_show, 'file': cmd_file, 'check': cmd_check, 'diff': cmd_diff, 'accept': cmd_accept,
+    cmds = {'list': cmd_list, 'find': cmd_find, 'show': cmd_show, 'file': cmd_file, 'check': cmd_check, 'diff': cmd_diff, 'accept': cmd_accept, 'verify': cmd_verify,
             'wait': cmd_wait, 'closed': cmd_closed, 'scope': cmd_scope, 'review': cmd_review}
     name, args = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
     if name == 'hook':

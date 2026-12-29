@@ -81,6 +81,22 @@ The default branch is found from git, whatever its name. If git does not know it
 Entries written by `learn` were traced from end to end. Entries that come from a single question or change are marked
 `confidence: partial` and rank lower until `learn` completes them.
 
+### A second reader for what is expensive to get wrong
+
+Whoever writes a rule tends to miss the same exception when checking it. Entries about money, access rights and accounts therefore carry a question:
+
+```
+### PAY-03 · A failed renewal keeps access for 7 days
+verify: When, and for whom, does access end after a failed renewal? Start: nightly renewal job, pricing page
+```
+
+A second agent gets the question, but not the recorded answer, and reads the code on the default branch. Claude then compares the two and settles each
+difference in the code. The entry shows `[VERIFIED]` until its text or its cited lines change, and `[NOT VERIFIED]` otherwise.
+
+To keep the cost down, up to six entries share one check, unchanged entries are not checked again, and all other entries are left out. Where no
+subagents are available, the entry stays `[NOT VERIFIED]`. Stores from earlier versions work as before: a question is added when Claude
+works on such an entry again.
+
 ## Staying within the request
 
 Code is often closed on purpose: a hidden button, a page behind a flag. One request to reopen something can easily reopen
@@ -110,6 +126,8 @@ the code before it calls something a problem. Lines that look like a secret are 
 - The guard sees places that carry a listed marker or have an entry with a `keep:` line. It does not see code that was closed without either.
 - Hooks see edits made with Claude's edit tools. Changes made through shell commands show up only in `review`.
 - Effects through data, CSS or names built at run time can be missed. Test the result in the running application.
+- `[VERIFIED]` means that a second agent was asked and the differences were settled. Both can still miss the same thing, and the script cannot
+  tell how carefully the answers were compared.
 - The security check is a reading of the change. It is not a penetration test, and it does not cover server settings or
   vulnerabilities in dependencies.
 

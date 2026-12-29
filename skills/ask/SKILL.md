@@ -16,6 +16,7 @@ Question: $ARGUMENTS
 2. **Open the cited lines** in the current files, even when the check says OK. If a source is CHANGED or MISSING, treat the
    entry as a hint: `show ID --default` tells whether the default branch moved on, then learn that entry again from there, or whether only this
    branch differs, then answer for this branch and leave the entry. An entry marked `[PARTIAL]` is a lead, not an answer: check the parts it leaves open.
+   `[NOT VERIFIED]`: only its writer has checked it, so look for the missing exception.
 3. **Research what the entries do not cover** with the index, before any `grep`. If the repository has no index or it is behind the code,
    index it first. Read
    [research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) for the calls and their blind spots.
@@ -30,7 +31,7 @@ Question: $ARGUMENTS
 6. **Keep it, sparingly.** Correct an entry that was wrong. If a store exists and research found a business rule that took more
    than one search and would be costly to guess, extend the entry on that subject, or add one if there is none, as described in
    [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md). A new entry from here carries `confidence: partial (ask)`.
-   Run `accept ID` and say so in one line. Record nothing for a small or one-off question.
+   Run `accept ID` and say so in one line. If it is about money, access rights or accounts: "Independent check" there, once, before answering. Record nothing for a small or one-off question.
    On a branch, a rule that exists only there goes to `logic.py wait`, never into an entry.
 7. **Waiting list.** If `find` says that rules seem to be merged, end the answer with one line: "N rules on the waiting list are merged. Record them
    now?" Ask once per conversation. After a yes, follow "Which branch" in the entry format. After a no, leave them.
