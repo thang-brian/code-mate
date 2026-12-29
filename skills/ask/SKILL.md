@@ -1,6 +1,6 @@
 ---
 name: ask
-description: Answer how this codebase behaves (business rules, conditions, limits, what happens when) from recorded logic and the code index, with file and line for each claim. Use for any question about existing behaviour, for what a planned change would affect, and before coding in an area whose rules are not known yet.
+description: Answer how this codebase behaves (rules, conditions, limits, what a change would affect) from recorded logic and the code index, with file and line. Use for any question about existing behaviour, and before coding in an area whose rules are not known yet.
 argument-hint: "[question]"
 ---
 
@@ -8,15 +8,15 @@ argument-hint: "[question]"
 
 Question: $ARGUMENTS
 
-1. **Look up.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py" find <2-4 key words>`, then `show ID` for what fits.
-   Search in the language the entries are written in, and with the code's own domain words, not only with the user's words.
+1. **Look up.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py" find <2-4 key words> --read`. It prints the best entries with the code they
+   cite, as it is now: do not open those lines again. Search in the language the entries are written in, with the code's own domain words.
    When a pair was missing (the same thing named differently in the code, the entries or the question), add it to
-   `.code-logic/terms.md`. If the code is on another machine, run the copy there:
-   `python3 <root>/.code-logic/logic.py`. If there is no store, go to step 3.
-2. **Open the cited lines** in the current files, even when the check says OK. If a source is CHANGED or MISSING, treat the
-   entry as a hint: `show ID --default` tells whether the default branch moved on, then learn that entry again from there, or whether only this
-   branch differs, then answer for this branch and leave the entry. An entry marked `[PARTIAL]` is a lead, not an answer: check the parts it leaves open.
-   `[NOT VERIFIED]`: only its writer has checked it, so look for the missing exception.
+   `.code-logic/terms.md`. If the code is on another machine, run the copy there: `python3 <root>/.code-logic/logic.py`.
+2. **Is that enough?** If a full entry with every source `[OK]` answers the whole question, go straight to step 5: no index, no files, no notes.
+   About money, access rights or accounts, only when it is `[VERIFIED]`. Never for "what would this change affect?". Otherwise do steps 3 and 4 for what is missing:
+   - `[CHANGED]`, `[MISSING]`: the entry is a hint. `show ID --default`: either the default branch moved on, then learn the entry again from there,
+     or only this branch differs, then answer for this branch and leave the entry.
+   - `[PARTIAL]`: check the parts it leaves open. `[NOT VERIFIED]`: only its writer has checked it, look for the missing exception.
 3. **Research what the entries do not cover** with the index, before any `grep`. If the repository has no index or it is behind the code,
    index it first. Read
    [research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) for the calls and their blind spots.

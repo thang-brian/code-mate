@@ -16,16 +16,12 @@ Do not start with `grep` because it is at hand. Load the index tools at the begi
 ## Before the first query: have a current index
 
 1. `list_projects`: take the project whose root path is this repository. One repository is one project.
-2. **Not indexed:** run `index_repository(repo_path=<absolute path>)`, then search. Do not ask first and do not skip to
-   guessing. For a large repository use `async=true`, poll with `status=true`, and work with `git grep` until it is ready.
-3. **Indexed: check only the files you rely on.** After the first search, `check_index_coverage(project, paths=[...])` with
-   those files gives `indexed_at` and a line per file. Run `index_repository` again, then search again, when
-   - `freshness` of a file is not `metadata_match`, or
-   - the branch is not the checked-out one, or
-   - `indexed_at` is older than the last commit, pull or checkout: `git reflog -1 --date=iso-strict --format=%gd`.
-   A file marked `unusable` or `read_source_directly` is not in the graph: search it with `git grep` and read it.
-   Indexing again does not help there. Do not call `index_status` for this: on a large repository it returns hundreds of
-   unparsed files. Only the project of the active session is refreshed automatically.
+2. **Not indexed:** run `index_repository(repo_path=<absolute path>)` without asking. For a large repository use `async=true`, poll with `status=true`,
+   and work with `git grep` until it is ready.
+3. **Indexed:** after the first search, `check_index_coverage(project, paths=[the files you rely on])`. Index again, then search again, when the
+   `freshness` of a file is not `metadata_match`, the branch is not the checked-out one, or `indexed_at` is older than
+   `git reflog -1 --date=iso-strict --format=%gd`. A file marked `unusable` or `read_source_directly` is not in the graph: use `git grep` and read it.
+   Do not call `index_status`: on a large repository it returns hundreds of unparsed files.
 4. Do this once per repository in a session, only for repositories the question needs.
 5. The index shows the branch that was checked out when it was built. For code of another branch use `git show <branch>:<path>` and
    `git grep <text> <branch>`.

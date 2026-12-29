@@ -163,7 +163,7 @@ class Case(unittest.TestCase):
         self.assertEqual(code, 0, out)
         for x in ('line 2 money or rights', 'line 3 money or rights', 'line 4 file path', 'line 5 possible secret', 'a check was removed', 'new.js (new)', 'line 1 output without'):
             self.assertIn(x, out)
-        self.assertNotIn('abcd1234', out); self.assertNotIn('const a', out)
+        self.assertNotIn('abcd1234', out); self.assertNotIn('const a', out.split('\ndiff:')[0], 'not a lead')
         with open(self.src) as f:
             t = f.read()
         with open(self.src, 'w') as f:
@@ -200,12 +200,14 @@ class Case(unittest.TestCase):
         self.assertNotIn('.tool', out); self.assertNotIn('diff:', out)
         out = self.run_('review', '--part', '1')[1]
         self.assertNotIn('LARGE', out); self.assertIn('of 71 changed files', out)
+        self.assertIn('+def login', out, 'a short part is printed at once')
+        self.assertIn('1 of 71', self.run_('review', '--risk')[1])
+        out = self.run_('review', '--all')[1]
+        self.assertNotIn('LARGE', out); self.assertNotIn('+def login', out)
         path = out.split('diff: ')[1].split(' (')[0]
         with open(path) as f:
             self.assertIn('+def login', f.read())
         os.remove(path)
-        self.assertIn('1 of 71', self.run_('review', '--risk')[1])
-        self.assertNotIn('LARGE', self.run_('review', '--all')[1])
         self.assertNotEqual(self.run_('review', '--part', '99')[0], 0)
 
     def test_entries_describe_the_default_branch(self):
@@ -343,6 +345,38 @@ class Case(unittest.TestCase):
             code, out = self.run_('find', q)
             self.assertEqual(code, 0, q); self.assertIn('PAY-01', out, q); self.assertNotIn('Closest', out, q)
         self.assertNotIn('PAY-01', self.run_('find', '退会')[1])
+
+    def test_find_read_prints_rule_and_code_at_once(self):
+        self.make()
+        out = self.run_('find', 'login', '--read')[1]
+        for x in ('Blocks after 5', 'a.py:2-4 [OK]', '    3      n = 5'):
+            self.assertIn(x, out)
+        self.assertNotIn('end = 1', out)
+        self.write('import x\ndef limit():\n    n = 6\n    api_key = "abcd1234efgh"\n    return n\n')
+        out = self.run_('find', 'login', '--read')[1]
+        self.assertIn('[CHANGED]', out); self.assertNotIn('n = 6', out); self.assertNotIn('abcd1234', out)
+        self.assertNotEqual(self.run_('find', '--read')[0], 0)
+
+    def test_review_of_a_small_change_is_one_call(self):
+        d = self.make()
+        big = os.path.join(d, 'old.py')
+        with open(big, 'w') as f:
+            f.write('def old_helper():\n    check_permission()\n' + ''.join('    x%d = 1\n' % i for i in range(60)))
+        self.git(d, 'add', '-A'); self.git(d, 'commit', '-qm', 'y')
+        os.remove(big)
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\n')
+        out = self.run_('review')[1]
+        self.assertIn('+    n = 9', out); self.assertIn('Blocks after 5', out)
+        self.assertIn('deleted: old.py (', out); self.assertNotIn('x30', out)
+        self.assertIn('a check was removed', out); self.assertIn('"old_helper"', out)
+
+    def test_reminder_for_uncovered_files_comes_once(self):
+        self.make()
+        for i, name in enumerate(('b.py', 'c.py')):
+            with open(os.path.join(self.root, name), 'w') as f:
+                f.write('x = 1\n' * 20)
+            self.hook('touch', os.path.join(self.root, name))
+            self.assertEqual(name in self.hook('stop'), i == 0)
 
     def test_partial(self):
         self.make()

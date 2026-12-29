@@ -7,7 +7,8 @@ Never changes source code; init and accept write only inside .code-logic/.
 
   init [DIR]                   create DIR/.code-logic (default: here), or refresh its copy of this script
   list [--partial]             every entry, grouped by file (--partial: only the ones not traced end to end)
-  find WORDS...                entries and notes containing the words (accents ignored; words listed as
+  find WORDS... [--read]       entries and notes containing the words (--read: print the best ones in full, with the cited
+                               code, so that no file has to be opened again; accents ignored; words listed as
                                equal in terms.md, one group per line: `- invoice = bill = 請求書`, find each other)
   show ID... [--default]       print entries and check their sources (--default: also print the cited code as it is on the
                                default branch, without switching branches)
@@ -563,7 +564,26 @@ def cmd_wait(st, args):
     return 0
 
 
+def print_code(st, e, room=160):
+    """The cited lines as they are in the checked-out files, long lines and secrets cut"""
+    for s in e['src']:
+        code, why = st.state(e['id'], s)[:2]
+        lines = st.read(s[0]) or []
+        print(('\n%s:%d-%d [%s] %s' % (s + (code, why))).rstrip())
+        for n in range(s[1], min(len(lines), s[2], s[1] + max(room, 0) - 1) + 1) if code == 'OK' else ():
+            y = lines[n - 1]
+            print('%5d  %s' % (n, '(line hidden: possible secret)' if SECRET.search(y) or ASSIGNED.search(y) else y[:300]))
+        if code == 'OK' and room < s[2] - s[1] + 1:
+            print('       ... (cut: open the file for the rest)')
+        room -= s[2] - s[1] + 1 if code == 'OK' else 0
+    if not e['src']:
+        print('[NO SOURCE] nothing ties this entry to code: treat it as unconfirmed')
+
+
 def cmd_find(st, args):
+    full_text, args = '--read' in args, [a for a in args if a != '--read']
+    if not args:
+        sys.exit('find needs words')
     words = wanted(st, ' '.join(args))
     rows = []
     for e in st.entries:
@@ -575,7 +595,17 @@ def cmd_find(st, args):
     full = [r for r in rows if -r[0] == len(words)]
     if not full and rows:
         print('No entry has every word. Closest:')
-    for r in (full or rows)[:15]:
+    top = [r[4] for r in full[:2]] if full_text else []
+    if top:
+        followed(st, top)
+        top = pick(st, [e['id'] for e in top])
+        for e in top:
+            print(label(e) + '\n' + '\n'.join(x for x in e['lines'][1:] if x.strip() and not SRC.match(x) and not VERIFY.match(x)))
+            print_code(st, e)
+            print()
+        if len(full) > len(top):
+            print('More entries (show ID):')
+    for r in (full or rows)[len(top):15]:
         print(label(r[4]) + ('  [SOURCE CHANGED]' if st.bad(r[4]) else ''))
     notes = [n for n in st.notes if all(any(w in plain(n[2]) for w in g) for g in words)][:8]
     for name, n, line in notes:
@@ -872,7 +902,10 @@ def cmd_verify(st, args):
         seen[e['id']] = dict(seen.get(e['id'], {}), asked=at)
     st.save()
     print('questions: %s (%s)' % (path, ', '.join(e['id'] for e in now)))
-    print('Give one fresh subagent, not a fork, only this: "Read %s and follow it." Then compare its answers with the entries.' % path)
+    print('1. Start one `code-mate:reader` subagent with model sonnet and only this prompt: "Read %s and follow it." No entry, no summary. If there is no such agent or it cannot reach the code: any fresh one, never a fork.\n'
+          '2. Compare. For all that one says and the other does not, open the lines: the code decides, not the majority. Correct the entry, put what stays open under "Not confirmed", accept it.\n'
+          '3. verify %s --done, without the IDs that were not answered. Tell the user in one line what the check changed.\n'
+          'No subagents here: do not play the second reader yourself. Leave it NOT VERIFIED and say so once.' % (path, ' '.join(e['id'] for e in now)))
     if later:
         print('%d more after these: verify %s' % (len(later), ' '.join(e['id'] for e in later)))
     return 0
@@ -1166,7 +1199,7 @@ def changed_files(st, r, base, session_scope, main):
         path = os.path.normpath(os.path.join(r, f))
         if path.startswith(STORE + os.sep):
             continue
-        x = {'path': path, 'repo': r, 'file': f, 'base': base, 'new': f in added, 'names': [], 'opened': [], 'rows': [], 'rules': {}, 'shared': [], 'lines': 0, 'bad': 0, 'skip': ''}
+        x = {'path': path, 'repo': r, 'file': f, 'base': base, 'new': f in added, 'names': [], 'opened': [], 'rows': [], 'rules': {}, 'shared': [], 'lines': 0, 'bad': 0, 'skip': '', 'gone': 0}
         files.append(x)
         full = os.path.join(st.root, path)
         if os.path.isfile(full):
@@ -1188,6 +1221,8 @@ def changed_files(st, r, base, session_scope, main):
             x['skip'] = 'generated, minified or third-party'
             continue
         x['lines'] = sum(max(b - a, d - c) for tag, a, b, c, d in difflib.SequenceMatcher(None, before.split('\n'), after.split('\n'), autojunk=False).get_opcodes() if tag != 'equal')
+        if not os.path.exists(full) and x['lines'] > 40:
+            x['gone'], x['lines'] = x['lines'], 1  # deleted: its text is not printed, so it does not count
         x['names'] = changed_names(path, before, after) if before else []
         near = [e for e in st.entries if any(s[0] == path for s in e['src'])]
         st.follow(near)
@@ -1223,11 +1258,14 @@ def in_parts(files):
     return parts
 
 
-def write_diff(st, files, session, name):
-    """The diff of these files in one temporary file, long lines cut and secrets hidden -> its path"""
+INLINE = 12000  # characters: what fits is printed at once, a second call would read the whole conversation again
+
+
+def print_diff(st, files, session, name):
+    """The diff of these files, long lines cut and secrets hidden: printed when short, else in a temporary file"""
     text = []
     for key in sorted(set((x['repo'], x['base']) for x in files)):
-        old = [x['file'] for x in files if (x['repo'], x['base']) == key and not x['new']]
+        old = [x['file'] for x in files if (x['repo'], x['base']) == key and not x['new'] and not x['gone']]
         for i in range(0, len(old), 100):
             text.append(st.git(key[0], 'diff', '-U3', '--no-color', '--no-ext-diff', '--no-renames', '--relative', key[1], '--', *old[i:i + 100]) or '')
     for x in files:
@@ -1238,10 +1276,16 @@ def write_diff(st, files, session, name):
         if y.startswith(('index ', 'old mode', 'new mode')) or re.match(r'--- (a/|/dev/null)', y):
             continue
         lines.append('%s(line hidden: possible secret)' % y[:1] if SECRET.search(y) or ASSIGNED.search(y) else y if len(y) <= 400 else y[:400] + ' ... (cut)')
+    for x in files:
+        if x['gone']:
+            lines.append('deleted: %s (%d lines; read with git show %s:./%s)' % (x['path'], x['gone'], x['base'][:12], x['file']))
+    if sum(len(y) + 1 for y in lines) <= INLINE:
+        print('diff:\n' + '\n'.join(lines).strip('\n'))
+        return
     fd, path = tempfile.mkstemp('.diff', 'code-mate-%s%s-' % (re.sub(r'\W', '', session)[:12], name))
     with os.fdopen(fd, 'w', encoding='utf-8', errors='replace') as f:
         f.write('\n'.join(lines))
-    return path, len(lines), os.path.getsize(path)
+    print('diff: %s (%d lines, %d KB)' % (path, len(lines), os.path.getsize(path) // 1024 + 1))
 
 
 def common_dir(paths):
@@ -1325,12 +1369,15 @@ def cmd_review(st, args):
     old = [i for i in rules if rules[i] == 'old']
     if old:
         print('learn again from the default branch: show %s --default, correct, accept ... --default' % ' '.join(old))
-    if rules:
-        print('what is known about this code: show ' + ' '.join(i for i in rules if i not in old) if len(old) < len(rules) else 'every known rule here is out of date')
+    known = [e for e in st.entries if e['id'] in rules and e['id'] not in old]
+    text = '\n'.join(label(e) + '\n' + '\n'.join(y for y in e['lines'][1:] if y.strip() and not SRC.match(y) and not VERIFY.match(y)) for e in known)
+    if known:
+        print('what is known about this code:\n' + text if len(text) <= INLINE // 2 else 'what is known about this code: show ' + ' '.join(e['id'] for e in known))
+    elif rules:
+        print('every known rule here is out of date')
     remind(waiting(st, True))
     if chosen:
-        path, n, size = write_diff(st, chosen, session, '-part' + number if number else '')
-        print('diff: %s (%d lines, %d KB)' % (path, n, size // 1024 + 1))
+        print_diff(st, chosen, session, '-part' + number if number else '')
     if len(chosen) < len(read):
         print('%d of %d changed files are in this selection.' % (len(chosen), len(read)))
     print('%d changed files, %d findings outside the scope. `look` lines are leads for the security check, not findings; a file without one still has to be read.' % (len(files), bad))
@@ -1467,6 +1514,10 @@ def hook_stop(data):
             name = d + '|' + f
             if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.aside(f) and edited(st, f) >= 15:
                 fresh.append((name, f))
+    if fresh and not (stale or ahead or common):
+        if told.get('nudged'):  # on its own this reminder comes once in a session
+            fresh = []
+        told['nudged'] = True
     told['entries'] += [x[0] for x in stale + ahead]
     told['files'] += [x[0] for x in fresh]
     told['shared'] += [x[0] for x in common]

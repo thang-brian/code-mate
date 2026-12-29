@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review finished code in one pass - changes beyond the request, effects on other places, security holes, bugs, and recorded logic that is now out of date. Use after coding, before a commit or merge, for a branch or pulled changes, and when the code-mate notice at the end of a turn names files to check.
+description: Review finished code in one pass - changes beyond the request, effects on other places, security holes, bugs, outdated entries. Use after coding, before a commit or merge, for a branch or pulled changes, and when a code-mate notice names files to check.
 argument-hint: "[empty = current changes, or a branch, file or deep]"
 ---
 
@@ -10,30 +10,35 @@ Target: $ARGUMENTS
 
 `logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`.
 
-**Keep it cheap.** Every step reads the whole conversation again, so few large calls cost less than many small ones. Send
-independent calls together, and read a diff once and in full. Do not open a file when the diff, an entry or the index answers the
-question. Match the effort to the change: a few local lines need steps 1, 2, 5 and 7 and a short answer.
+**Keep it cheap.** Every call reads the whole conversation again, so few large calls cost less than many small ones. Send
+independent calls together. Do not open a file when the diff, an entry or the index answers the question. A few local lines need
+steps 1, 2, 5 and 7 and a short answer.
+
+**Long conversation already** (many files read or edited here), and more than a few changed lines: do not run steps 1 to 6 here. Give them to one
+`code-mate:reader`, with the brief below, and do step 7 from its report. A fresh context is far cheaper and has not talked itself into the change.
+
+**Brief** for a `code-mate:reader`: the path of this file, the plugin folder `${CLAUDE_PLUGIN_ROOT}`, the repository, the request and agreed scope in the user's words, the exact `logic review` command, which steps,
+"change no files, record nothing, return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys,
+constants), entries to correct". If that agent does not exist or cannot reach the code, use any fresh subagent. Then record entries (step 6) yourself.
 
 ## 1. Collect
 
 `logic review --session ${CLAUDE_SESSION_ID}` in each repository that was changed. It takes the uncommitted changes, or the commits of this
 branch if there are none; `--base REF` compares with something else. It reads the checked-out code: if the target is another branch, ask the
-user to check it out first. The output lists what to look at, what is known, one index query, and a file with the whole diff.
+user to check it out first. The output lists what to look at, the rules already known, one index query, and the diff. If the diff is in a file, read it once and in full.
 
 **`LARGE CHANGE`** means that only a plan was printed. Then:
 
 1. Ask the user once how far to go, with the numbers from the plan: the risky files (`--risk`, recommended), everything, or one area.
    If nobody can answer, take the risky files and say so.
-2. One part: do it here. Several parts: give each to its own subagent, so that no context has to carry the whole change. The brief: this
-   file's path, the repository, the `--part N` command (with `--risk` if chosen), "steps 2 to 6 for this part only, change no files, and
-   return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys, constants) and
-   entries to correct". Without subagents, go through the parts in order.
+2. One part: do it here. Several parts: one `code-mate:reader` each, with the brief above, `--part N` (and `--risk` if chosen) and "steps 2 to 6 for
+   this part only". Without subagents, go through the parts in order.
 3. Check yourself what crosses the parts: the plan's "changed in one part and used in another" line, and each contract that one part changed
    against the others. Then steps 6 and 7 once for everything.
 
 ## 2. Start from what is known
 
-Run the printed `show ...` command: those entries already say how this code behaves, so do not research it again. Do the changed lines still
+The printed rules (or the printed `show ...` command, if there are many) already say how this code behaves, so do not research it again. Do the changed lines still
 keep each rule? A rule that breaks without being asked for is a finding.
 
 Entries marked OUT OF DATE are learned again now, without asking, and only these:

@@ -93,7 +93,7 @@ verify: When, and for whom, does access end after a failed renewal? Start: night
 A second agent gets the question, but not the recorded answer, and reads the code on the default branch. Claude then compares the two and settles each
 difference in the code. The entry shows `[VERIFIED]` until its text or its cited lines change, and `[NOT VERIFIED]` otherwise.
 
-To keep the cost down, up to six entries share one check, unchanged entries are not checked again, and all other entries are left out. Where no
+To keep the cost down, the second agent is a small read-only one on a cheaper model, up to six entries share one check, unchanged entries are not checked again, and all other entries are left out. Where no
 subagents are available, the entry stays `[NOT VERIFIED]`. Stores from earlier versions work as before: a question is added when Claude
 works on such an entry again.
 
@@ -120,6 +120,15 @@ question: Open something that is closed on purpose?
 Every `review` checks the changed code for prices or permissions taken from the browser, missing permission checks, unsafe file
 paths, queries, commands and output, removed checks, and secrets in code. The script points at suspicious lines. Claude reads
 the code before it calls something a problem. Lines that look like a secret are reported by position only.
+
+## Token use
+
+- A question that a complete, unchanged entry answers takes one lookup: the entry is printed with the code it cites, and nothing else is opened. For money,
+  access rights and accounts this needs a `[VERIFIED]` entry.
+- `review` prints the known rules and a short diff in one call. After a long conversation it runs in a fresh read-only agent, `code-mate:reader`,
+  because every call in a long conversation reads all of it again.
+- Text of deleted files is not printed. Their names, callers and removed checks still are.
+- Start `review` and new tasks in a new session when you can. That saves more than anything the plugin does.
 
 ## Limits
 

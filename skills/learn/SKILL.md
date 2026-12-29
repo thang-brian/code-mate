@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Learn the business logic of a codebase and record it as entries tied to source lines, so later questions and changes start from verified knowledge. Use when asked to learn, map, document or onboard onto a codebase or one of its areas, or to refresh what was learned.
+description: Learn the business logic of a codebase as entries tied to source lines. Use when asked to learn, map, document or onboard onto a codebase or an area of it, or to refresh what was learned.
 argument-hint: "[area or repository, empty = survey first]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[area or repository, empty = survey first]"
 
 Scope: $ARGUMENTS
 
-Read [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md) and
+Read [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md), [store.md](${CLAUDE_PLUGIN_ROOT}/references/store.md) and
 [research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) first. `logic` below means
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`. Never change application code.
 
@@ -50,7 +50,7 @@ Show the map to the user in a few lines, and start with the first domain without
 For each entry, reopen the cited lines and look for a counterexample: another path, an early return, a setting, an older API.
 Correct it or mark the part "not confirmed". Only then `logic accept ID...`.
 Entries about money, access rights or accounts also get a `verify:` question, older ones of this domain too. When the domain is done, have
-them checked together by one subagent (entry-format.md, "Independent check"). Finish with `logic check`.
+them checked together (entry-format.md, "Independent check"). Finish with `logic check`.
 
 ## 5. Report
 

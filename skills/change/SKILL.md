@@ -1,6 +1,6 @@
 ---
 name: change
-description: Make a code change without going beyond the request - pin down what may change, find everything that shares the code or is closed on purpose, edit narrowly, check the result. Use before editing, without being asked, for any request to open, reopen, enable, close, hide or change behaviour, or when the code is shared.
+description: Make a code change without going beyond the request. Use before editing, without being asked, for any request to open, reopen, enable, close, hide or change behaviour, or when the code is shared.
 user-invocable: false
 ---
 

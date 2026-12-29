@@ -1,17 +1,4 @@
-# The store and its entries
-
-```
-<root>/.code-logic/        root = the repository, or a folder that holds several related repositories
-  entries/<domain>.md      what was learned
-  terms.md                 words that mean the same, so any of them finds the entry
-  map.md                   domains, their order, and what is not learned yet
-  closed.md                marks that show a place is closed on purpose
-  waiting.md               rules that exist only on a branch, until it is merged (written by the script)
-  lock.json                hashes of the cited lines (written by the script, no source text inside)
-  logic.py                 copy of the script, so it also works without the plugin
-```
-
-It belongs to the codebase, not to the plugin. Whether to commit it is the user's choice.
+# Entries
 
 ## Entry
 
@@ -46,20 +33,14 @@ Sources:
 ## Independent check
 
 Whoever wrote an entry misses the same exception when checking it. So entries about money, access rights or accounts, and only those,
-are also read by a second agent that does not know the answer. `logic list`, `find` and `show` mark them `[VERIFIED]` or `[NOT VERIFIED]`.
-Older entries without a `verify:` line stay as they are. Add the line when you work on them anyway.
+are also read by a second agent that does not know the answer. They show `[VERIFIED]` or `[NOT VERIFIED]`.
 
-1. Write the question so that it does not hint at the answer, and name where to start:
-   `verify: When, and for whom, does access end after a failed renewal? Start: nightly renewal job, pricing page`.
-   Not "does access really last 7 days?". One question must cover the whole entry.
-2. `accept` the entries, then run `logic verify ID...` **once for all of them**, at the end of the work. It writes the questions to a file and
-   prints one sentence. Give one fresh subagent exactly that sentence: no entry, no summary, not a fork, which has seen the answer.
-3. Compare. For everything that one says and the other does not, open the lines on the default branch: the code decides, not the
-   majority. Correct the entry, put what stays open under "Not confirmed", `accept` it.
-4. `logic verify ID... --done`, only for questions that were answered. Tell the user in one line what the check changed.
+Write the question so that it does not hint at the answer, covers the whole entry, and names where to start:
+`verify: When, and for whom, does access end after a failed renewal? Start: nightly renewal job, pricing page`. Not "does access really last 7 days?".
+`accept` the entries, then at the end of the work run `logic verify ID...` **once for all of them** and follow the steps it prints.
 
 It stays verified until its statements or cited lines change. Do not repeat it before that; `--again` is for when the user asks.
-**No subagents here:** do not play the second reader yourself. Leave `[NOT VERIFIED]` and say so once; `logic verify` finds it in a later session.
+Older entries without a `verify:` line stay as they are until you work on them anyway.
 
 ## Which branch
 
@@ -79,37 +60,9 @@ recorded as fact.
   (`accept ID --default`), then `logic wait --drop N`. Nothing that comes from the branch goes into an entry before that.
 - `logic accept ID --here` records the checked-out branch anyway, only when the user wants that.
 
-## Terms
+## States of a source
 
-One group per line in `terms.md`, joined by ` = `: `- invoice = bill = 請求書`. `find` treats the words of a group as equal and
-finds them inside longer Japanese or Chinese words. Put in only words that really name the same thing in this codebase, seen
-in the code or on its screens. A loose synonym brings up the wrong entries.
+`OK`: same text, use the entry. `LINES UPDATED`: only shifted, already corrected. `MOVED`: several identical copies; see which one is meant, then
+`accept --moved` (takes the nearest). `CHANGED`, `MISSING`: read the code again or find where it went, correct the entry, `accept ID`. `NEW`: not accepted yet.
 
-## Closed on purpose
-
-`closed.md` lists the marks this codebase uses, one per line, and the question the user sees, in the user's language:
-
-```
-question: Open something that is closed on purpose?
-
-- `DISABLED-FOR-LAUNCH` — hidden until the full launch
-```
-
-Before an edit changes a line with such a mark, or one of the two lines below it, the user is asked, unless the place is in the
-scope they confirmed. List only marks people wrote on purpose. Code closed without a mark needs an entry with `keep:`.
-
-## Script
-
-`python3 <root>/.code-logic/logic.py COMMAND` or the plugin's `scripts/logic.py`, from anywhere below the root.
-
-| Result | Meaning | Do |
-|---|---|---|
-| OK | same text, same place | use the entry |
-| LINES UPDATED | same text on other lines: the script corrected the numbers | nothing |
-| MOVED | same text, but several identical copies | see which copy is meant, then `accept --moved` (takes the nearest) |
-| CHANGED | the text is different | read the code again, correct the entry, `accept ID` |
-| MISSING | the file is gone | find where it went, correct the entry, `accept ID` |
-| NEW | never recorded | `accept ID` once the entry is right |
-
-`OK` means the cited lines are unchanged. It does not prove that no other code now changes the behaviour.
-Never run `accept` just to silence a warning: it records "I read this and the entry is right".
+`OK` does not prove that no other code now changes the behaviour. Never `accept` just to silence a warning: it records "I read this and the entry is right".
