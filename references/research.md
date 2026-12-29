@@ -11,7 +11,8 @@ deciding they are missing.
 2. **The index**, for everything the entries do not cover: where something is, who calls it, what a function contains.
 3. **`git grep` and file reads**, for what the index cannot see (last section but one), or when it returned nothing.
 
-Do not start with `grep` because it is at hand. Load the index tools at the beginning of the work. If they were not used, say why.
+Do not start with `grep` because it is at hand; a hook refuses the first search made before the index was asked.
+Keep output small: every later call reads it again (`git diff --stat | tail -5`, `grep -l`, `| head -40`). Load the index tools at the beginning of the work. If they were not used, say why.
 
 ## Before the first query: have a current index
 

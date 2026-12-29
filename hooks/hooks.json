@@ -2,6 +2,16 @@
   "hooks": {
     "PreToolUse": [
       {
+        "matcher": "Grep|Bash|mcp__.*__device_bash|mcp__.*codebase-memory-mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "i=$(cat); case \"$i\" in *grep*|*rg\\ *|*ag\\ *|*ack\\ *|*codebase-memory*|*Grep*) command -v python3 >/dev/null 2>&1 && printf %s \"$i\" | python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/logic.py\" hook search;; esac; true",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {

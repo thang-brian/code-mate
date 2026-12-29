@@ -489,6 +489,32 @@ class Case(unittest.TestCase):
         self.write('import x\ndef limit():\n    n = 1\n    return n\nend = 1\n'); self.hook('touch', self.src)
         self.assertIn('PAY-01', self.hook('stop'), 'news again after it was brought up to date')
 
+    def test_search_is_stopped_once_until_the_index_was_asked(self):
+        def call(session, tool, **t):
+            data = {'session_id': session + os.path.basename(self.root), 'tool_name': tool, 'tool_input': t}
+            code, out = self.run_('hook', 'search', stdin=json.dumps(data))
+            self.assertEqual(code, 0)
+            return out
+        bash = 'mcp__remote-devices__device_bash'
+        for cmd in ('git log | grep fix', 'grep -n x one.py', 'grep -rn x storage/logs', 'git grep x -- "*.tpl"', 'cat a.py', 'echo "use grep -r"', 'grep -rn x . --include=*.md', 'rg -g "*.twig" x', 'python3 logic.py find grep'):
+            self.assertEqual(call('a', bash, command=cmd), '', cmd)
+        out = call('a', bash, command='cd /x && git grep -n "buy_count" -- app | head')
+        self.assertIn('"deny"', out); self.assertIn('select:mcp__remote-devices__codebase-memory-mcp__list_projects', out); self.assertIn('buy_count', out)
+        self.assertEqual(call('a', bash, command='git grep -n buy_count -- app'), '', 'never twice')
+        for i, cmd in enumerate(('grep -rn x app', 'rg x', 'find . -name "*.php" | xargs grep -l -r x', 'grep -E "a|b" -r src', 'grep -rn x . --exclude-dir=vendor 2>/dev/null', 'LC_ALL=C git -C /r grep x', 'ls\nrg -t php x')):
+            self.assertIn('"deny"', call('c%d' % i, 'Bash', command=cmd), cmd)
+        self.assertIn('select:mcp__codebase-memory-mcp__', call('d', 'Grep', pattern='x'))
+        self.assertEqual(call('e', 'mcp__codebase-memory-mcp__search_graph', project='p'), '')
+        self.assertEqual(call('e', 'Grep', pattern='x'), '')
+        call('f', 'mcp__codebase-memory-mcp__list_projects')
+        self.assertIn('"deny"', call('f', 'Grep', pattern='x'), 'listing is not asking')
+
+    def test_find_with_nothing_prints_the_index_calls(self):
+        self.assertIn('search_graph(project, query="zzz")', self.run_('find', 'zzz')[1])
+        self.make()
+        out = self.run_('find', 'zzz', '--read')[1]
+        self.assertIn('search_graph(project, query="zzz")', out); self.assertIn('confidence: partial', out)
+
     def test_hook_shift_undo_and_new_files(self):
         self.make()
         self.write('# one\n# two\nimport x\ndef limit():\n    n = 5\n    return n\nend = 1\n')

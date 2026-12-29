@@ -18,7 +18,7 @@ Question: $ARGUMENTS
      or only this branch differs, then answer for this branch and leave the entry.
    - `[PARTIAL]`: check the parts it leaves open. `[NOT VERIFIED]`: only its writer has checked it, look for the missing exception.
 3. **Research what the entries do not cover** with the index, before any `grep`. If the repository has no index or it is behind the code,
-   index it first. Read
+   index it first. When `find` had nothing, make the calls it printed before anything else. Read
    [research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) for the calls and their blind spots.
    Follow the whole path: entry point, condition, write, and who reads the result.
    For "what would this change affect?": `logic.py file <path>:<line>` for recorded rules, `trace_path(direction="inbound")` and
@@ -29,9 +29,9 @@ Question: $ARGUMENTS
    `file:line` for each. Separate what the code shows from what you infer, and name what you could not check
    (database contents, settings, external services). Give the branch when it is not the default one.
 6. **Keep it, sparingly.** Correct an entry that was wrong. If a store exists and research found a business rule that took more
-   than one search and would be costly to guess, extend the entry on that subject, or add one if there is none, as described in
+   than one search and would be costly to guess, or found a cause or rule where `find` had nothing, extend the entry on that subject, or add one if there is none, as described in
    [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md). A new entry from here carries `confidence: partial (ask)`.
-   Run `accept ID` and say so in one line. If it is about money, access rights or accounts: "Independent check" there, once, before answering. Record nothing for a small or one-off question.
+   Run `accept ID` and say so in one line. If it is about money, access rights or accounts: "Independent check" there, once, before answering. Its words go to `terms.md`. Record nothing for a small or one-off question.
    On a branch, a rule that exists only there goes to `logic.py wait`, never into an entry.
 7. **Waiting list.** If `find` says that rules seem to be merged, end the answer with one line: "N rules on the waiting list are merged. Record them
    now?" Ask once per conversation. After a yes, follow "Which branch" in the entry format. After a no, leave them.

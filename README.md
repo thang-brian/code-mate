@@ -133,6 +133,10 @@ the code before it calls something a problem. Lines that look like a secret are 
 ## Limits
 
 - The guard sees places that carry a listed marker or have an entry with a `keep:` line. It does not see code that was closed without either.
+- The first code search (`grep -r`, `git grep`, `rg`, the Grep tool) made before the code index was queried is refused with the call to make instead.
+  It happens once per agent: the same search run again passes, so a machine without the index is never stuck, and nothing forces the index call.
+- Where the code is on another machine than the session (claude.ai project threads), hooks see the commands but not that machine's files:
+  the search guard works, the closed-place question and the end-of-turn summary do not.
 - Hooks see edits made with Claude's edit tools. Changes made through shell commands show up only in `review`.
 - Effects through data, CSS or names built at run time can be missed. Test the result in the running application.
 - `[VERIFIED]` means that a second agent was asked and the differences were settled. Both can still miss the same thing, and the script cannot
@@ -142,7 +146,7 @@ the code before it calls something a problem. Lines that look like a secret are 
 
 ## What runs on your machine
 
-Three hooks call `scripts/logic.py`: before an edit, after an edit, and at the end of a turn. The script uses only the Python standard
+Hooks call `scripts/logic.py`: before an edit, after an edit, at the end of a turn, and before a code search or an index query. The script uses only the Python standard
 library and git, makes no network requests, and writes only to `.code-logic/` and to temporary files. During work the hooks stay silent
 unless a closed place is about to change, and a turn ends with at most one summary.
 

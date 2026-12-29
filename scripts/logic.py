@@ -580,6 +580,18 @@ def print_code(st, e, room=160):
         print('[NO SOURCE] nothing ties this entry to code: treat it as unconfirmed')
 
 
+INDEX_TOOLS = 'codebase-memory-mcp__'
+NEXT = ('Next, the code index, not grep: list_projects; this repository not listed -> index_repository(repo_path=<its path on the computer>); '
+        'then search_graph(project, query="%s") or search_code(project, pattern="<word>").\n'
+        'Tools end in ' + INDEX_TOOLS + '<name>; not visible: ToolSearch "+codebase-memory".')
+RECORD = ('If this finds a cause or a rule, record it before answering: on the default branch a short entry with `confidence: partial (ask)`, '
+          'then accept ID and add these words to terms.md; on another branch `wait`.')
+
+
+def next_calls(query):
+    print(NEXT % ' '.join(query).replace('"', "'"))
+
+
 def cmd_find(st, args):
     full_text, args = '--read' in args, [a for a in args if a != '--read']
     if not args:
@@ -618,7 +630,9 @@ def cmd_find(st, args):
     if not rows and not notes and not soon:
         print('Nothing recorded for these words. That does not mean the logic does not exist: research the code.')
         if st.entries:
-            print('Entries are written like this: "%s". Try again with words in that language; if the rule turns up, add the pair to terms.md.' % st.entries[0]['title'])
+            print('Entries are written like this: "%s". Words in that language may find one.' % st.entries[0]['title'])
+        next_calls(args)
+        print(RECORD)
         return 1
     return 0
 
@@ -1539,11 +1553,109 @@ def hook_stop(data):
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': text}}, ensure_ascii=False))
 
 
+QUERIES = re.compile(INDEX_TOOLS + r'(search_graph|search_code|query_graph|trace_path|get_code_snippet|get_architecture|detect_changes)$')
+NOT_INDEXED = re.compile(r'(^|/)(\.code-logic|\.claude|node_modules|vendor|logs?|tmp)(/|$)|\.(log|txt|md|json|ya?ml|xml|csv|env|ini|conf|html?|tpl|twig|ejs|hbs|lock)\b', re.I)
+
+
+TAKES_VALUE = re.compile(r'^(-[ABCmgtTf]|--(include|exclude|exclude-dir|glob|type|max-count|context))$')
+
+
+def commands(line):
+    """The words of each simple command in a shell line"""
+    lex = shlex.shlex(line.replace('\\\n', ' ').replace('\n', ' ; '), posix=True, punctuation_chars=';&|()<>')
+    lex.whitespace_split = True
+    words = []
+    try:
+        for w in lex:
+            if w and not w.strip(';&|()'):
+                yield words
+                words = []
+            else:
+                words.append(w)
+    except ValueError:
+        return  # quoting that cannot be followed: let it run
+    yield words
+
+
+def searched(words):
+    """The pattern, if these words search many files the index may know. Reading a pipe or one named file is not that."""
+    while words and (words[0] in ('xargs', 'time', 'sudo') or words[0].startswith('-') or re.match(r'\w+=', words[0])):
+        words = words[1:]
+    if words[:1] == ['git']:
+        rest = words[1:]
+        while rest[:1] in (['-C'], ['-c']):
+            rest = rest[2:]
+        if rest[:1] != ['grep']:
+            return None
+        args = rest[1:]
+    elif words and words[0] in ('rg', 'ag', 'ack'):
+        args = words[1:]
+    elif words and words[0] in ('grep', 'egrep', 'fgrep') and any(re.match(r'-[A-Za-z]*[rR]|--(dereference-)?recursive$', w) for w in words):
+        args = words[1:]
+    else:
+        return None
+    found, where, i = None, [], 0
+    while i < len(args):
+        w = args[i]
+        if w in ('<', '>', '>>', '>&'):
+            break
+        if w in ('-e', '--regexp'):
+            found, i = found or ''.join(args[i + 1:i + 2]), i + 2
+            continue
+        if TAKES_VALUE.match(w):
+            where += [] if w.startswith('--exclude') else args[i + 1:i + 2]
+            i += 2
+            continue
+        if w.startswith(('--include=', '--glob=')):
+            where.append(w.split('=', 1)[1])
+        elif not w.startswith('-') and not (w.isdigit() and args[i + 1:i + 2] and args[i + 1][:1] == '>'):
+            if found is None:
+                found = w
+            else:
+                where.append(w)
+        i += 1
+    if any(NOT_INDEXED.search(w) for w in where if not w.startswith('!')):
+        return None
+    return found
+
+
+def broad_search(tool, t):
+    """The pattern of a code search the index could answer, or None"""
+    if tool == 'Grep':
+        where = '%s %s' % (t.get('path', ''), t.get('glob', ''))
+        if NOT_INDEXED.search(where) or os.path.isfile(t.get('path') or ''):
+            return None
+        return t.get('pattern')
+    return next((p for p in map(searched, commands(t.get('command') or '')) if p), None)
+
+
+def hook_search(data):
+    """PreToolUse: stop the first code search made before the index was asked anything. Once per agent, then silent."""
+    tool, t = data.get('tool_name', ''), data.get('tool_input') or {}
+    flag = session_file(data, re.sub(r'\W', '', str(data.get('agent_id', '')))[:64] + 'index')
+    if os.path.exists(flag):
+        return
+    used = QUERIES.search(tool) or re.search(r'codebase-memory-mcp\s+cli\s', t.get('command') or '')
+    pattern = None if used else broad_search(tool, t)
+    if not used and pattern is None:
+        return
+    with open(flag, 'w') as f:
+        f.write('used' if used else 'told')
+    if used:
+        return
+    prefix = tool[:-len('device_bash')] if tool.endswith('__device_bash') else 'mcp__'
+    load = ','.join(prefix + INDEX_TOOLS + x for x in ('list_projects', 'search_graph', 'search_code', 'index_repository'))
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason':
+          'code-mate: ask the code index before searching. Tools not loaded: ToolSearch "select:%s". %s\n'
+          'No index on this machine, or it cannot see this (template text, a file it does not parse): run the same search again, it will pass.'
+          % (load, NEXT.split('\n')[0].replace('<word>', '%s') % ('words for what you look for', pattern[:80].replace('"', "'")))}}, ensure_ascii=False))
+
+
 def cmd_hook(args):
-    """Called by hooks.json. Never fails and never blocks an edit."""
+    """Called by hooks.json. Never fails; the only thing it refuses is the first search made without the index."""
     try:
         data = json.load(sys.stdin)
-        {'stop': hook_stop, 'before': hook_before}.get(args[0] if args else '', hook_touch)(data)
+        {'stop': hook_stop, 'before': hook_before, 'search': hook_search}.get(args[0] if args else '', hook_touch)(data)
     except Exception:
         pass
     return 0
@@ -1567,6 +1679,8 @@ def main():
             return cmd_review(Store(os.path.join(top, STORE)), args)
     if not d or not os.path.isdir(os.path.join(d, 'entries')):
         print('No %s folder here or above. Nothing has been learned about this codebase yet: use the code-mate:learn skill.' % STORE)
+        if name == 'find':
+            next_calls([a for a in args if a != '--read'])
         return 3
     return cmds[name](Store(d), args)
 
