@@ -5,6 +5,14 @@ The index is [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-m
 `mcp__remote-devices__codebase-memory-mcp__...`). If they are not visible, look for deferred tools before
 deciding they are missing.
 
+## Order
+
+1. **Recorded entries** (`logic find`, `file`, `show`): already researched and tied to lines.
+2. **The index**, for everything the entries do not cover: where something is, who calls it, what a function contains.
+3. **`git grep` and file reads**, for what the index cannot see (last section but one), or when it returned nothing.
+
+Do not start with `grep` because it is at hand. Load the index tools at the beginning of the work. If they were not used, say why.
+
 ## Before the first query: have a current index
 
 1. `list_projects`: take the project whose root path is this repository. One repository is one project.
@@ -19,6 +27,8 @@ deciding they are missing.
    Indexing again does not help there. Do not call `index_status` for this: on a large repository it returns hundreds of
    unparsed files. Only the project of the active session is refreshed automatically.
 4. Do this once per repository in a session, only for repositories the question needs.
+5. The index shows the branch that was checked out when it was built. For code of another branch use `git show <branch>:<path>` and
+   `git grep <text> <branch>`.
 
 No index tools at all: do the work with `git grep` and file reads, and tell the user once that installing
 codebase-memory-mcp would make this faster. Do not install it without being asked.
@@ -32,11 +42,12 @@ codebase-memory-mcp would make this faster. Do not install it without being aske
 | Exact name | `search_graph(project, name_pattern=".*Name.*")` |
 | A string, column, session key, config key | `search_code(project, pattern=...)`, then `git grep` |
 | Who calls it, what does it call | `trace_path(project, function_name, direction="inbound" or "outbound", depth=2)` |
+| Callers of several functions at once | `query_graph(project, query='MATCH (a)-[:CALLS]->(b) WHERE b.name IN ["x", "y"] RETURN b.name, a.name, a.file_path LIMIT 200')` |
 | Calls between services | `trace_path(..., mode="cross_service")`, then grep the URL or path in the other repository |
 | Read one function | `get_code_snippet(project, qualified_name)` with the name exactly as search returned it |
 | Shape of an unknown repository | `get_architecture(project, aspects=["overview","routes","entry_points","hotspots"])` |
 | Hotspots are all vendored or minified files | the same call with `path="app"` (or `src`, ...) |
-| Effect of uncommitted changes | `detect_changes(project, scope="impact")` |
+| Effect of a small change | `detect_changes(project, depth=1, limit=40)`; for a large one it lists far too much, use the query above |
 
 Keep limits near 10 and narrow with `file_pattern` or `label` instead of paging through results.
 

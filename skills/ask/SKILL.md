@@ -14,9 +14,10 @@ Question: $ARGUMENTS
    `.code-logic/terms.md`. If the code is on another machine, run the copy there:
    `python3 <root>/.code-logic/logic.py`. If there is no store, go to step 3.
 2. **Open the cited lines** in the current files, even when the check says OK. If a source is CHANGED or MISSING, treat the
-   entry as a hint and research again. An entry marked `[PARTIAL]` is a lead, not an answer: check the parts it leaves open.
-3. **Research what the entries do not cover** with the index. If the repository has no index or it is behind the code, index it
-   first. Read
+   entry as a hint: `show ID --default` tells whether the default branch moved on, then learn that entry again from there, or whether only this
+   branch differs, then answer for this branch and leave the entry. An entry marked `[PARTIAL]` is a lead, not an answer: check the parts it leaves open.
+3. **Research what the entries do not cover** with the index, before any `grep`. If the repository has no index or it is behind the code,
+   index it first. Read
    [research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) for the calls and their blind spots.
    Follow the whole path: entry point, condition, write, and who reads the result.
    For "what would this change affect?": `logic.py file <path>:<line>` for recorded rules, `trace_path(direction="inbound")` and

@@ -16,7 +16,9 @@ Read [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md) and
 
 Run `logic list`. If there is no store, choose the root: the repository, or the parent folder when several repositories share
 users, data or sign-in. Then `logic init <root>`. If a store exists, extend it and run `logic check` first.
-Make sure each repository in scope has a current index (research.md, first section).
+Make sure each repository in scope has a current index (research.md), and search with it before `grep`.
+Entries describe the default branch. If another branch is checked out, find the places with the index, but read the lines you record
+with `git show origin/<default>:<path>` and use `logic accept ID --default` (entry-format.md, "Which branch"). Do not switch the user's branch.
 
 ## 2. Survey (no scope given, or no map yet)
 

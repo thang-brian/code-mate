@@ -9,17 +9,24 @@ Never changes source code; init and accept write only inside .code-logic/.
   list [--partial]             every entry, grouped by file (--partial: only the ones not traced end to end)
   find WORDS...                entries and notes containing the words (accents ignored; words listed as
                                equal in terms.md, one group per line: `- invoice = bill = 請求書`, find each other)
-  show ID...                   print entries and check their sources
+  show ID... [--default]       print entries and check their sources (--default: also print the cited code as it is on the
+                               default branch, without switching branches)
   file PATH[:LINE]...          entries that cite this file (and line)
   check [ID|PATH-PREFIX...]    are the cited lines still the ones that were read?
   diff [REPO...] [--base REF]  changed files in git -> entries to re-read
-  accept ID... | --moved       record sources after reading them (--moved: when a shifted text has several copies, take the nearest)
+  accept ID... [--default | --here] | --moved
+                               record sources after reading them. Entries describe the default branch: on another branch,
+                               text that the default branch does not have is refused. --default: the line numbers are those of
+                               the default branch; --here: record this branch anyway; --moved: when a shifted text has several
+                               copies, take the nearest
   closed [WORDS...]            places closed on purpose (marks listed in closed.md, entries with a `keep:` line)
   scope [REQUEST --open PATH:LINE|ID ... --files PATH ...] [--session ID]
                                what the current request may open and edit; without arguments: show it
-  review [REPO...] [--base REF] [--session ID]
+  review [REPO...] [--base REF] [--session ID] [--risk] [--part N] [--all]
                                everything to look at in the changed code: opened places, files outside the scope,
-                               shared code, entries to re-read, and leads for a security check
+                               shared code, entries to re-read, and leads for a security check. Also writes the diff
+                               to a temporary file. A large change gives a plan in parts first: then --part N for one
+                               of them, --risk to keep only the risky files, --all for everything at once
 
 A text that only shifted to other lines is found again and its line numbers are corrected by
 show, file, check and diff: nobody has to re-read it.
@@ -276,6 +283,44 @@ class Store:
         return os.path.relpath(os.path.realpath(p), os.path.realpath(self.root))
 
 
+class DefaultBranch(Store):
+    """The same entries and lock, but files are read from the default branch. Nothing is checked out."""
+    def __init__(self, st):
+        self.__dict__ = dict(st.__dict__)
+        self.here, self._files, self._refs = st, {}, {}
+
+    def ref(self, repo):
+        """Default branch of a repository, or None when it is checked out or unknown."""
+        if repo not in self._refs:
+            name = (self.git(repo, 'rev-parse', '--abbrev-ref', 'origin/HEAD') or '').strip()
+            if name in ('', 'origin/HEAD'):
+                name = next((x for x in ('origin/main', 'origin/master', 'main', 'master') if self.git(repo, 'rev-parse', '-q', '--verify', x)), '')
+            now = (self.git(repo, 'branch', '--show-current') or '').strip()
+            self._refs[repo] = name if name and now != re.sub(r'^origin/', '', name) else None
+        return self._refs[repo]
+
+    def ref_of(self, path):
+        repo = self.repo(path)
+        return self.ref(repo) if repo else None
+
+    def read(self, path):
+        ref = self.ref_of(path)
+        if not ref:
+            return self.here.read(path)
+        if path not in self._files:
+            text = self.git(self.repo(path), 'show', '%s:./%s' % (ref, os.path.relpath(path, self.repo(path))))
+            self._files[path] = None if text is None else [x.rstrip() for x in text.split('\n')]
+        return self._files[path]
+
+    def standing(self, e, path=None):
+        """'old': the default branch no longer matches the entry; 'branch': only the checked-out branch differs;
+        'edit': the default branch is checked out and its code differs; 'ok'"""
+        src = [s for s in e['src'] if path in (None, s[0])]
+        if any(self.state(e['id'], s)[0] in BAD for s in src):
+            return 'old' if any(self.ref_of(s[0]) for s in src) else 'edit'
+        return 'branch' if any(self.here.state(e['id'], s)[0] in BAD for s in src) else 'ok'
+
+
 def label(e):
     return '%s · %s (%s)%s' % (e['id'], e['title'], e['ref'], ' [PARTIAL]' if e['partial'] else '')
 
@@ -351,6 +396,8 @@ def followed(st, entries):
 
 
 def cmd_show(st, args):
+    base = DefaultBranch(st) if '--default' in args else None
+    args = [a for a in args if a != '--default']
     followed(st, pick(st, args))
     for e in pick(st, args):
         print('\n'.join(e['lines']).rstrip() + '\n\nSources now:')
@@ -361,6 +408,15 @@ def cmd_show(st, args):
             if rec:
                 print('  read on %s: branch %s, commit %s' % (r, rec['branch'], rec['commit'][:9]))
         st.branch_notes(repos)
+        for s in e['src'] if base else ():
+            lines, ref = base.read(s[0]), base.ref_of(s[0]) or 'the checked-out branch'
+            code, why, new, _ = base.state(e['id'], s)
+            near = re.search(r'around line (\d+)', why)
+            a = new or (int(near.group(1)) if near else s[1])
+            print('\n%s on %s [%s]%s' % (s[0], ref, code, '' if lines else ' not there'))
+            for n in range(max(1, a - 8), min(len(lines), a + min(s[2] - s[1], 80) + 8) + 1) if lines and code not in ('OK', 'MOVED') else ():
+                y = lines[n - 1]
+                print('%5d  %s' % (n, '(line hidden: possible secret)' if SECRET.search(y) or ASSIGNED.search(y) else y[:300]))
         print()
     return 0
 
@@ -463,7 +519,11 @@ def cmd_diff(st, args):
 
 
 def cmd_accept(st, args):
-    moved = args == ['--moved']
+    moved, here, there = args == ['--moved'], '--here' in args, '--default' in args
+    args = [a for a in args if a not in ('--here', '--default')]
+    main = DefaultBranch(st)
+    if there:
+        st, now = main, st
     sel = st.entries if moved else pick(st, args)
     count, touched = 0, set()
     for e in sel:
@@ -479,6 +539,11 @@ def cmd_accept(st, args):
                 sys.exit('ERROR %s: %s must be a path below %s' % (e['id'], path, st.root))
             if lines is None or not 1 <= a <= b <= len(lines):
                 sys.exit('ERROR %s: cannot read %s:%d-%d' % ((e['id'],) + s))
+            if not (moved or here or there) and main.ref_of(path):
+                text = digest(lines[a - 1:b])
+                if not any(digest(main.read(path)[i:i + b - a + 1]) == text for i in range(len(main.read(path) or []) - (b - a))):
+                    sys.exit('%s: %s:%d-%d is different on %s, and entries describe that branch. Nothing was recorded for this entry. Read it with `show %s --default`, correct the entry, then `accept %s --default`. '
+                             'A rule that exists only on this branch waits until it is merged.' % (e['id'], path, a, b, main.ref_of(path), e['id'], e['id']))
             if new:
                 st.shift(e, s, new)
             else:
@@ -489,7 +554,8 @@ def cmd_accept(st, args):
     for r in (x for x in touched if x):
         # Advance the commit only when every source of the repository matches; otherwise diff would hide older changes.
         if all(st.state(e['id'], s)[0] in ('OK', 'MOVED') for e in st.entries for s in e['src'] if st.repo(s[0]) == r):
-            c, b = st.git(r, 'rev-parse', 'HEAD'), st.git(r, 'rev-parse', '--abbrev-ref', 'HEAD')
+            ref = main.ref(r) if there else None
+            c, b = st.git(r, 'rev-parse', ref or 'HEAD'), ref or st.git(r, 'rev-parse', '--abbrev-ref', 'HEAD')
             if c:
                 st.lock['repos'][r] = {'branch': (b or '').strip(), 'commit': c.strip()}
     st.save()
@@ -754,75 +820,204 @@ def leads(path, before, after):
 
 def review_base(st, r, base):
     """Commit to compare with: the given one, else HEAD, else where this branch left the default branch if nothing is uncommitted."""
-    if not base and not (st.git(r, 'status', '--porcelain', '-uno') or '').strip() and not (st.git(r, 'ls-files', '-o', '--exclude-standard') or '').strip():
+    if not base and not (st.git(r, 'status', '--porcelain', '-uno') or '').strip() and not new_files(st, r):
         base = next((x for x in ('origin/HEAD', 'origin/main', 'origin/master') if st.git(r, 'rev-parse', '-q', '--verify', x)), None)
     base = base or 'HEAD'
     return base, (st.git(r, 'merge-base', base, 'HEAD') or base).strip()
 
 
+LARGE_FILES, LARGE_LINES, PART_LINES, PART_FILES = 60, 1500, 800, 60
+SENSITIVE = re.compile(r'pay|bill|invoice|price|order|checkout|subscri|auth|login|sign_?in|session|account|password|admin|permission|role|upload|download|webhook|callback|migrat|cron|batch|jobs?/|routes?\b|middleware', re.I)
+NO_REVIEW = re.compile(r'\.min\.(js|css)$|(^|/)(vendor|node_modules)/|\.(lock|svg|map)$', re.I)
+
+
+def new_files(st, r):
+    """Files git does not track yet, without the state that tools keep in hidden folders; None if they cannot be listed"""
+    out = st.git(r, 'ls-files', '-o', '--exclude-standard')
+    return None if out is None else set(x for x in out.split('\n') if x and not re.search(r'(^|/)\.(?!github/|gitlab/|circleci/|husky/)[^/]+/', x))
+
+
+def changed_files(st, r, base, session_scope, main):
+    """Every changed file with what the script can say about it."""
+    out = st.git(r, 'diff', '--name-only', '--no-renames', '--relative', base, '--')
+    if out is None:
+        return None
+    added = new_files(st, r)
+    if added is None:
+        print('%s: new files could not be listed' % r)
+        added = set()
+    files, sc = [], session_scope
+    for f in sorted(set(x for x in out.split('\n') if x) | added):
+        path = os.path.normpath(os.path.join(r, f))
+        if path.startswith(STORE + os.sep):
+            continue
+        x = {'path': path, 'repo': r, 'file': f, 'base': base, 'new': f in added, 'names': [], 'opened': [], 'rows': [], 'rules': {}, 'shared': [], 'lines': 0, 'bad': 0, 'skip': ''}
+        files.append(x)
+        full = os.path.join(st.root, path)
+        if os.path.isfile(full):
+            with open(full, 'rb') as h:
+                if os.path.getsize(full) > 2000000 or b'\0' in h.read(8000):
+                    x['skip'] = 'binary or over 2 MB'
+                    continue
+        before = '' if x['new'] else st.git(r, 'show', '%s:./%s' % (base, f)) or ''
+        after = '\n'.join(st.read(path) or [])
+        before = '\n'.join(y.rstrip() for y in before.split('\n'))
+        for p in opened(st, path, before, after):
+            ok = allowed(sc, p)
+            x['bad'] += not ok
+            x['opened'].append(('opened, in scope: ' if ok else 'OPENED OUTSIDE THE SCOPE: ' if sc else 'OPENED, no scope agreed: ') + tell(p))
+        if sc and sc['files'] and not any(path == y or path.startswith(y + '/') for y in sc['files']):
+            x['opened'].append('file outside the scope')
+            x['bad'] += 1
+        if NO_REVIEW.search(path):
+            x['skip'] = 'generated, minified or third-party'
+            continue
+        x['lines'] = sum(max(b - a, d - c) for tag, a, b, c, d in difflib.SequenceMatcher(None, before.split('\n'), after.split('\n'), autojunk=False).get_opcodes() if tag != 'equal')
+        x['names'] = changed_names(path, before, after) if before else []
+        near = [e for e in st.entries if any(s[0] == path for s in e['src'])]
+        st.follow(near)
+        x['rules'] = dict((e['id'], main.standing(e, path)) for e in st.entries if any(s[0] == path for s in e['src']))
+        x['rows'] += leads(path, before, after)
+    names = sorted(set(n for x in files for n in x['names']))
+    found = who_uses(st, r, names, 100)
+    for x in files:
+        if found is None and x['names']:
+            x['rows'].insert(0, 'who uses this could not be searched in time: ' + ', '.join(x['names']))
+        elif found is not None:
+            x['shared'] = shared(x['path'], x['names'], found)
+            for n, users in x['shared']:
+                for e in st.entries:  # a recorded rule elsewhere that uses the changed code
+                    if '/' not in n and not n.isupper() and e['id'] not in x['rules'] and any(s[0] in users and any(re.search(r'(?<!\w)%s(?!\w)' % re.escape(n), y) for y in (st.read(s[0]) or [])[s[1] - 1:s[2]]) for s in e['src']):
+                        x['rules'][e['id']] = 'uses ' + n
+    return files
+
+
+def risky(x):
+    return bool(x['opened'] or x['shared'] or x['rules'] or SENSITIVE.search(x['path']) or any(not re.match(r'look: (and )?lines?\b[^:]*(browser value:|$)', y) for y in x['rows']))
+
+
+def in_parts(files):
+    """Neighbouring files together, a few parts of about the same size."""
+    size = max(PART_LINES, -(-sum(x['lines'] for x in files) // 5))
+    most = max(PART_FILES, -(-len(files) // 5))
+    parts = [[]]
+    for x in files:
+        if parts[-1] and (sum(y['lines'] for y in parts[-1]) + x['lines'] > size or len(parts[-1]) >= most):
+            parts.append([])
+        parts[-1].append(x)
+    return parts
+
+
+def write_diff(st, files, session, name):
+    """The diff of these files in one temporary file, long lines cut and secrets hidden -> its path"""
+    text = []
+    for key in sorted(set((x['repo'], x['base']) for x in files)):
+        old = [x['file'] for x in files if (x['repo'], x['base']) == key and not x['new']]
+        for i in range(0, len(old), 100):
+            text.append(st.git(key[0], 'diff', '-U3', '--no-color', '--no-ext-diff', '--no-renames', '--relative', key[1], '--', *old[i:i + 100]) or '')
+    for x in files:
+        if x['new']:
+            text.append('new file: %s\n' % x['path'] + '\n'.join('+' + y for y in st.read(x['path']) or []) + '\n')
+    lines = []
+    for y in ''.join(text).split('\n'):
+        if y.startswith(('index ', 'old mode', 'new mode')) or re.match(r'--- (a/|/dev/null)', y):
+            continue
+        lines.append('%s(line hidden: possible secret)' % y[:1] if SECRET.search(y) or ASSIGNED.search(y) else y if len(y) <= 400 else y[:400] + ' ... (cut)')
+    fd, path = tempfile.mkstemp('.diff', 'code-mate-%s%s-' % (re.sub(r'\W', '', session)[:12], name))
+    with os.fdopen(fd, 'w', encoding='utf-8', errors='replace') as f:
+        f.write('\n'.join(lines))
+    return path, len(lines), os.path.getsize(path)
+
+
+def common_dir(paths):
+    dirs = {}
+    for p in paths:
+        d = '/'.join(os.path.dirname(p).split('/')[:6]) or '.'
+        dirs[d] = dirs.get(d, 0) + 1
+    top = sorted(dirs, key=lambda d: -dirs[d])
+    return ', '.join('%s (%d)' % (d, dirs[d]) for d in top[:4]) + (' and %d more folders' % (len(top) - 4) if len(top) > 4 else '')
+
+
+def show_plan(files, chosen, parts, risk):
+    n = lambda xs: '%d files, %d changed lines' % (len(xs), sum(x['lines'] for x in xs))
+    print('LARGE CHANGE: %s. This is a plan, not the review. Agree on the extent with the user first.' % n(files))
+    danger = [x for x in files if risky(x)]
+    if not risk:
+        print('risky files only (--risk): %s, in %d parts' % (n(danger), len(in_parts(danger)) if danger else 0))
+    for i, part in enumerate(parts, 1):
+        print('part %d (%s--part %d): %s, %d risky: %s' % (i, '--risk ' if risk else '', i, n(part), sum(1 for x in part if x in danger), common_dir([x['path'] for x in part])))
+    for x in files:
+        if x['bad']:
+            print('opened or outside the scope: %s, %s' % (x['path'], '; '.join(re.sub(r'^.*?: \S+?(:\d+)  .*', r'line\1', y).replace('line:', 'line ') for y in x['opened'] if not y.startswith('opened, in scope'))))
+    where = dict((x['path'], i) for i, part in enumerate(parts, 1) for x in part)
+    cross = {}
+    for x in chosen:
+        for name, users in x['shared']:
+            other = sorted(set(where[u] for u in users if where.get(u, where[x['path']]) != where[x['path']]))
+            if other:
+                cross.setdefault(name, 'part %d -> %s' % (where[x['path']], ', '.join(map(str, other))))
+    if cross:
+        print('changed in one part and used in another: ' + '; '.join('`%s` %s' % y for y in list(cross.items())[:20]) + (' and %d more' % (len(cross) - 20) if len(cross) > 20 else ''))
+
+
 def cmd_review(st, args):
     args = list(args)
     session, base = ' '.join(take(args, '--session')), (take(args, '--base') or [''])[0]
-    sc, bad, seen = load_scope(st, session), 0, 0
+    number = (take(args, '--part') or [''])[0]
+    flags = [a for a in args if a in ('--risk', '--all')]
+    args = [a for a in args if a not in flags]
+    risk, sc, files, bad = '--risk' in flags, load_scope(st, session), [], 0
     print('Request: ' + sc['request'] if sc else 'No scope set: every opened place is listed.')
-    given = base
+    main = DefaultBranch(st)
     for r in here_repos(st, args):
-        named, base = review_base(st, r, given)
-        out = st.git(r, 'diff', '--name-only', '--no-renames', '--relative', base, '--')
+        named, start = review_base(st, r, base)
         if named != 'HEAD':
-            print('%s: compared with where this branch left %s' % (r, named))
-        if out is None:
+            print('%s: branch %s, compared with where it left %s' % (r, (st.git(r, 'branch', '--show-current') or '').strip() or '(no branch)', named))
+        got = changed_files(st, r, start, sc, main)
+        if got is None:
             print('%s: cannot compare with %s' % (r, named))
             bad += 1
-            continue
-        added = st.git(r, 'ls-files', '-o', '--exclude-standard')
-        if added is None:
-            print('%s: new files could not be listed' % r)
-        added = set(x for x in (added or '').split('\n') if x)
-        files, quiet = [], []
-        for f in [x for x in out.split('\n') if x] + sorted(added):
-            path = os.path.normpath(os.path.join(r, f))
-            if path.startswith(STORE + os.sep):
-                continue
-            full = os.path.join(st.root, path)
-            if os.path.isfile(full):
-                with open(full, 'rb') as h:
-                    if os.path.getsize(full) > 2000000 or b'\0' in h.read(8000):
-                        seen += 1
-                        print(path + '\n    not read: binary or over 2 MB')
-                        continue
-            before = '' if f in added else st.git(r, 'show', '%s:./%s' % (base, f)) or ''
-            after = '\n'.join(st.read(path) or [])
-            before = '\n'.join(x.rstrip() for x in before.split('\n'))
-            seen += 1
-            rows = []
-            for p in opened(st, path, before, after):
-                ok = allowed(sc, p)
-                bad += not ok
-                rows.append(('opened, in scope: ' if ok else 'OPENED OUTSIDE THE SCOPE: ') + tell(p))
-            if sc and sc['files'] and not any(path == x or path.startswith(x + '/') for x in sc['files']):
-                rows.append('file outside the scope')
-                bad += 1
-            names = changed_names(path, before, after) if before else []
-            at = len(rows)
-            near = [e for e in st.entries if any(s[0] == path for s in e['src'])]
-            st.follow(near)
-            rows += ['re-read: %s · %s' % (e['id'], e['title']) for e in near if any(s[0] == path and st.state(e['id'], s)[0] in ('CHANGED', 'MISSING') for s in e['src'])]
-            rows += leads(path, before, after)
-            files.append((path, f in added, names, rows, at))
-        names = sorted(set(n for x in files for n in x[2]))
-        found = who_uses(st, r, names, 100)
-        for path, new, names, rows, at in files:
-            rows[at:at] = ['who uses this could not be searched in time: ' + ', '.join(names)] * bool(names) if found is None else ['shared: ' + uses(*x) for x in shared(path, names, found)]
-            if rows:
-                print(path + (' (new)' if new else '') + ''.join('\n    ' + x for x in rows))
-            else:
-                quiet.append(path + (' (new)' if new else ''))
-        if quiet:
-            print('nothing noticed in: %s%s' % (', '.join(quiet[:25]), ' and %d more' % (len(quiet) - 25) if len(quiet) > 25 else ''))
+        files += got or []
     if os.path.isdir(st.dir):
         st.save()
-    print('%d changed files, %d findings outside the scope. `look` lines are leads for the security check, not findings; a file without one still has to be read.' % (seen, bad))
+    bad += sum(x['bad'] for x in files)
+    read = [x for x in files if not x['skip']]
+    chosen = [x for x in read if risky(x)] if risk else read
+    parts = in_parts(chosen)
+    if number:
+        if not number.isdigit() or not 1 <= int(number) <= len(parts):
+            sys.exit('There are %d parts' % len(parts))
+        chosen = parts[int(number) - 1]
+    elif '--all' not in flags and (len(chosen) > LARGE_FILES or sum(x['lines'] for x in chosen) > LARGE_LINES):
+        show_plan(read, chosen, parts, risk)
+        return 1 if bad else 0
+    quiet, trace, rules = [], [], {}
+    title = dict((e['id'], e['title']) for e in st.entries)
+    for x in chosen if number or risk else files:
+        for i, how in x['rules'].items():
+            if rules.get(i) != 'old':
+                rules[i] = how if how in ('old', 'branch', 'edit') else rules.get(i, how)
+        rows = x['opened'] + ['rule %s · %s%s' % (i, title[i], {'ok': '', 'branch': ' (this branch changes its lines)', 'edit': ' (its lines are changed: re-read, then accept)', 'old': ' (OUT OF DATE: learn it again)'}.get(how, ' (%s)' % how)) for i, how in x['rules'].items()] + ['shared: ' + uses(*y) for y in x['shared']] + x['rows'] + (['not read: ' + x['skip']] if x['skip'] else [])
+        trace += [n for n in x['names'] if '/' not in n and n not in trace]
+        if rows:
+            print(x['path'] + (' (new)' if x['new'] else '') + ''.join('\n    ' + y for y in rows))
+        else:
+            quiet.append(x['path'] + (' (new)' if x['new'] else ''))
+    if quiet:
+        print('nothing noticed in: %s%s' % (', '.join(quiet[:25]), ' and %d more' % (len(quiet) - 25) if len(quiet) > 25 else ''))
+    if trace:
+        print('callers, one index query: MATCH (a)-[:CALLS]->(b) WHERE b.name IN [%s] RETURN b.name, a.name, a.file_path LIMIT 200%s' % (', '.join('"%s"' % n for n in trace[:60]), ' (and %d more names)' % (len(trace) - 60) if len(trace) > 60 else ''))
+    old = [i for i in rules if rules[i] == 'old']
+    if old:
+        print('learn again from the default branch: show %s --default, correct, accept ... --default' % ' '.join(old))
+    if rules:
+        print('what is known about this code: show ' + ' '.join(i for i in rules if i not in old) if len(old) < len(rules) else 'every known rule here is out of date')
+    if chosen:
+        path, n, size = write_diff(st, chosen, session, '-part' + number if number else '')
+        print('diff: %s (%d lines, %d KB)' % (path, n, size // 1024 + 1))
+    if len(chosen) < len(read):
+        print('%d of %d changed files are in this selection.' % (len(chosen), len(read)))
+    print('%d changed files, %d findings outside the scope. `look` lines are leads for the security check, not findings; a file without one still has to be read.' % (len(files), bad))
     return 1 if bad else 0
 
 
@@ -915,9 +1110,10 @@ def hook_stop(data):
     if os.path.exists(memo):
         with open(memo, encoding='utf-8') as f:
             told = dict(told, **json.load(f))
-    stale, fresh, common, budget = [], [], [], time.time() + 12
+    stale, fresh, common, ahead, budget = [], [], [], [], time.time() + 12
     for d in sorted(set(x[0] for x in touched)):
         st = Store(d)
+        main = DefaultBranch(st)
         files = set(st.rel(p) for x, p in touched if x == d)
         near = [e for e in st.entries if any(s[0] in files for s in e['src'])]
         st.follow(near)
@@ -925,7 +1121,7 @@ def hook_stop(data):
             name = d + '|' + e['id']
             if any(s[0] in files and st.state(e['id'], s)[0] in ('CHANGED', 'MISSING') for s in e['src']):
                 if name not in told['entries']:
-                    stale.append((name, '%s · %s' % (e['id'], e['title'])))
+                    (ahead if any(s[0] in files and main.ref_of(s[0]) for s in e['src']) else stale).append((name, '%s · %s' % (e['id'], e['title'])))
             elif name in told['entries'] and not st.bad(e):
                 told['entries'].remove(name)  # brought up to date: a later change is news again
         for f in sorted(files):
@@ -945,19 +1141,21 @@ def hook_stop(data):
         cited = set(s[0] for e in st.entries for s in e['src'])
         for f in sorted(files - cited):
             name = d + '|' + f
-            if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files']:
+            if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.ref_of(f):
                 fresh.append((name, f))
-    told['entries'] += [x[0] for x in stale]
+    told['entries'] += [x[0] for x in stale + ahead]
     told['files'] += [x[0] for x in fresh]
     told['shared'] += [x[0] for x in common]
     with open(memo, 'w', encoding='utf-8') as f:
         json.dump(told, f)
-    if not stale and not fresh and not common:
+    if not stale and not ahead and not fresh and not common:
         return
     more = lambda rows, n: '; '.join(x[1] for x in rows[:n]) + (' and %d more' % (len(rows) - n) if len(rows) > n else '')
     text = 'code-mate, once for the edits so far.'
     if common:
         text += ' Shared code was changed: %s. Check that the request meant these places too. If one of them now behaves differently and nobody asked for it, narrow the change to the requested place, or tell the user.' % more(common, 5)
+    if ahead:
+        text += ' This branch changes code that recorded rules describe: %s. Make sure that the request meant to change them. Leave the entries as they are: they describe the default branch until this is merged.' % more(ahead, 8)
     if stale:
         text += ' Recorded logic whose source lines changed: %s. If the change is finished, use the code-mate:review skill to re-read these entries and bring them up to date.' % more(stale, 8)
     if fresh:

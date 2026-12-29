@@ -17,7 +17,9 @@ Day to day you need `ask` and `review`. Use `learn` once when you start on a cod
 its own when they fit. Before it edits code, Claude follows a fourth skill, `change`, which pins down what the request covers.
 You do not call that one yourself.
 
-`review` looks at your uncommitted changes. If there are none, it looks at the commits of the current branch.
+`review` looks at your uncommitted changes. If there are none, it looks at the commits of the current branch. It starts from what was already
+learned and from the code index, so that it does not research the same things twice. For a large change it shows a plan first and asks
+how far to go. The parts are then reviewed separately, which costs less than one very long session.
 `/code-mate:review deep` also runs Claude Code's built-in `security-review` and `code-review`. That is more thorough and costs much more.
 
 ## Install
@@ -40,8 +42,8 @@ Then run `/code-mate:learn` once in your project.
 
 - Python 3.8 or later, and git. No Python packages are needed.
 - Recommended: [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), installed separately, for fast search through a
-  code index. Claude indexes a repository that has no index yet, or an old one. Without it the plugin uses `git grep`, which
-  is slower.
+  code index. Every command uses it before text search. Claude indexes a repository that has no index yet, or an old one. Without it the
+  plugin uses `git grep`, which is slower.
 
 ## What it remembers
 
@@ -62,6 +64,9 @@ Sources:
 The plugin stores a hash of those lines. When they change, it names the entries to read again. When they only move to other line
 numbers, it corrects the numbers itself. An unchanged hash means that the cited lines are the same. It does not prove that no
 other code changes the behaviour.
+
+Entries describe the default branch, such as `main`. A feature branch does not change them before it is merged. When the default branch has moved
+on, `ask` and `review` learn the entries they need again from there, without switching your branch.
 
 Entries written by `learn` were traced from end to end. Entries that come from a single question or change are marked
 `confidence: partial` and rank lower until `learn` completes them.

@@ -41,6 +41,19 @@ Sources:
 - Write in the language of the existing entries, or the user's language in a new store. The word before the source list is free.
 - Text under a plain `## Heading` is a note: `find` searches it, `check` does not.
 
+## Which branch
+
+Entries describe the default branch (`main`, `master`, ...), also while another branch is checked out. Otherwise unfinished work would be
+recorded as fact.
+
+- `logic show ID --default` prints the cited code as it is on the default branch. To read more: `git show origin/<default>:<path>`.
+  Neither switches the user's branch.
+- `logic accept ID` refuses text that the default branch does not have. After learning from the default branch, with its line numbers:
+  `logic accept ID --default`. Line numbers follow the checked-out code by themselves when the text is the same.
+- Out of date against the default branch: learn that entry again, when it is needed, without asking. Not the whole store.
+- Changed only by the checked-out branch: leave it until the merge.
+- `logic accept ID --here` records the checked-out branch anyway, only when the user wants that.
+
 ## Terms
 
 One group per line in `terms.md`, joined by ` = `: `- invoice = bill = 請求書`. `find` treats the words of a group as equal and

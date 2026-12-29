@@ -168,7 +168,7 @@ class Case(unittest.TestCase):
             t = f.read()
         with open(self.src, 'w') as f:
             f.write(t.replace('n = 5', 'n = 50'))
-        self.assertIn('re-read: PAY-01', self.run_('review')[1])
+        self.assertIn('PAY-01 · Login limit (its lines are changed: re-read', self.run_('review')[1])
 
     def test_review_without_store_and_on_a_branch(self):
         d = tempfile.mkdtemp()
@@ -183,6 +183,60 @@ class Case(unittest.TestCase):
         self.git(d, 'commit', '-qam', 'b')
         code, out = self.run_('review', cwd=d)
         self.assertEqual(code, 0, out); self.assertIn('left origin/main', out); self.assertIn('command or code', out)
+
+    def test_large_review_is_planned_in_parts(self):
+        d = self.make()
+        for i in range(70):
+            os.makedirs(os.path.join(d, 'm%d' % (i // 10)), exist_ok=True)
+            with open(os.path.join(d, 'm%d' % (i // 10), 'f%d.py' % i), 'w') as f:
+                f.write('import os\n' * 15 + 'def f%d():\n    return %d\n' % (i, i))
+        with open(os.path.join(d, 'm0', 'login.py'), 'w') as f:
+            f.write('def login():\n    return 1\n')
+        os.makedirs(os.path.join(d, '.tool'))
+        with open(os.path.join(d, '.tool', 'state.json'), 'w') as f:
+            f.write('{}')
+        out = self.run_('review')[1]
+        self.assertIn('LARGE CHANGE: 71 files', out); self.assertIn('risky files only (--risk): 1 files', out); self.assertIn('part 2 (--part 2)', out)
+        self.assertNotIn('.tool', out); self.assertNotIn('diff:', out)
+        out = self.run_('review', '--part', '1')[1]
+        self.assertNotIn('LARGE', out); self.assertIn('of 71 changed files', out)
+        path = out.split('diff: ')[1].split(' (')[0]
+        with open(path) as f:
+            self.assertIn('+def login', f.read())
+        os.remove(path)
+        self.assertIn('1 of 71', self.run_('review', '--risk')[1])
+        self.assertNotIn('LARGE', self.run_('review', '--all')[1])
+        self.assertNotEqual(self.run_('review', '--part', '99')[0], 0)
+
+    def test_entries_describe_the_default_branch(self):
+        d = self.make()
+        main = subprocess.check_output(['git', '-C', d, 'branch', '--show-current']).decode().strip()
+        self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git(d, 'checkout', '-qb', 'work')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\n')
+        self.assertIn('this branch changes its lines', self.run_('review')[1])
+        code, out = self.run_('accept', 'PAY-01')
+        self.assertNotEqual(code, 0); self.assertIn('different on origin/main', out)
+        self.hook('touch', self.src)
+        self.assertIn('Leave the entries as they are', self.hook('stop'))
+        # the default branch moves on: the entry is out of date and is learned from there, without a checkout
+        self.git(d, 'stash'); self.git(d, 'checkout', '-q', main)
+        self.write('import x\n\n\ndef limit():\n    n = 6\n    return n\nend = 1\n')
+        self.git(d, 'commit', '-qam', 'm'); self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git(d, 'checkout', '-q', 'work'); self.git(d, 'stash', 'pop')
+        self.assertIn('learn again from the default branch: show PAY-01', self.run_('review')[1])
+        out = self.run_('show', 'PAY-01', '--default')[1]
+        self.assertIn('a.py on origin/main [CHANGED]', out); self.assertIn('    5      n = 6', out)
+        with open(self.entry) as f:
+            t = f.read()
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('a.py:2-4', 'a.py:4-6'))
+        self.assertEqual(self.run_('accept', 'PAY-01', '--default')[0], 0)
+        out = self.run_('review')[1]
+        self.assertIn('this branch changes its lines', out); self.assertNotIn('learn again', out)
+        with open(self.src) as f:
+            self.assertIn('n = 9', f.read())
+        self.assertEqual(self.run_('accept', 'PAY-01', '--here')[0], 0)
 
     def test_keep_entry(self):
         self.closed()

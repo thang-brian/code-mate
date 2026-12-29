@@ -19,8 +19,8 @@ skip the rest.
    - the request names it: in scope
    - same mark, same function or same link, but another feature, page or user type: **stays closed**
    - unclear: ask the user, with the list. One question for all of them. Do not open it meanwhile.
-3. **List who shares the code** you are about to change: `trace_path(direction="inbound")` and `git grep` for each function,
-   setting, template, style or script, and `logic file <path>:<line>` for recorded rules the edit would break. Stored data or a request
+3. **List who shares the code** you are about to change: with the index first (`query_graph` or `trace_path`), then `git grep` for
+   settings, templates, styles and scripts, and `logic file <path>:<line>` for recorded rules the edit would break. Stored data or a request
    format: find every other reader and writer. If a rule would break and that was not the request, ask before editing ([research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md)).
 4. **Choose the narrowest edit.**
    - Change the requested place, not the shared function, flag or template behind it.
