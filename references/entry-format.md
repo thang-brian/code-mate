@@ -51,10 +51,13 @@ recorded as fact.
   Neither switches the user's branch.
 - `logic accept ID` refuses text that the default branch does not have. After learning from the default branch, with its line numbers:
   `logic accept ID --default`. Line numbers follow the checked-out code by themselves when the text is the same.
+- The script finds the default branch from git (the remote's HEAD, then `main`, `master`, then `init.defaultBranch`). If it cannot, it records
+  nothing and says how to set it.
 - Out of date against the default branch: learn that entry again, when it is needed, without asking. Not the whole store.
 - Changed only by the checked-out branch: leave it until the merge. A new rule of the branch goes to the waiting list:
-  `logic wait "<rule>" --at <path>:<start>-<end>`. `logic wait` alone says which ones are merged. Read those on the default branch,
-  record them as entries, then `logic wait --drop N`.
+  `logic wait "<rule>" --at <path>:<start>-<end>`. `logic wait` alone says which ones are merged, also
+  by squash or rebase. Ask the user before recording those. After a yes: read each on the default branch, record what is true there as an entry
+  (`accept ID --default`), then `logic wait --drop N`. Nothing that comes from the branch goes into an entry before that.
 - `logic accept ID --here` records the checked-out branch anyway, only when the user wants that.
 
 ## Terms

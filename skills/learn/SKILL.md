@@ -37,7 +37,7 @@ Show the map to the user in a few lines, and start with the first domain without
 
 0. `logic list --partial`: complete the partial entries of this domain through the steps below, then remove their
    `confidence:` line.
-   Do the same with merged rules from `logic wait`.
+   If `logic wait` shows merged rules, ask the user once whether to record them, and do so after a yes.
 1. Find every entry point: route, job, webhook, admin screen, API.
 2. Follow each to its effect: conditions, writes, calls to other services, what is shown on failure.
 3. For each state (column, session key, flag), list all writers and readers. Differences between them are the entries worth having.

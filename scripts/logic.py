@@ -21,7 +21,7 @@ Never changes source code; init and accept write only inside .code-logic/.
                                copies, take the nearest
   wait [RULE --at PATH:START-END | --drop N...]
                                rules that exist only on this branch: keep one in waiting.md until its code is on the default
-                               branch; without arguments: list them, and say which can be recorded now
+                               branch; without arguments: list them, and say which are merged (also by squash or rebase)
   closed [WORDS...]            places closed on purpose (marks listed in closed.md, entries with a `keep:` line)
   scope [REQUEST --open PATH:LINE|ID ... --files PATH ...] [--session ID]
                                what the current request may open and edit; without arguments: show it
@@ -274,7 +274,7 @@ class Store:
         for r in sorted(x for x in repos if x):
             rec = self.lock['repos'].get(r)
             now = (self.git(r, 'rev-parse', '--abbrev-ref', 'HEAD') or '').strip()
-            if rec and now and now != rec['branch']:
+            if rec and now and now != rec['branch'].split('/', 1)[-1] and now != rec['branch']:
                 print('NOTE %s: now on branch %s, entries were read on %s' % (r, now, rec['branch']))
 
     def rel(self, p):
@@ -286,21 +286,77 @@ class Store:
         return os.path.relpath(os.path.realpath(p), os.path.realpath(self.root))
 
 
+NO_DEFAULT = 'git does not say which branch of %s is the default one. Tell it once: `git remote set-head origin <branch>`, or without a remote `git config init.defaultBranch <branch>`.'
+
+
+def lines_at(st, repo, rev, path):
+    text = st.git(repo, 'show', '%s:./%s' % (rev, os.path.relpath(path, repo)))
+    return [x.rstrip() for x in text.split('\n')] if text is not None else []
+
+
+def has_text(lines, a, b, text):
+    return any(digest(lines[i:i + b - a + 1]) == text for i in range(len(lines) - (b - a)))
+
+
 class DefaultBranch(Store):
     """The same entries and lock, but files are read from the default branch. Nothing is checked out."""
     def __init__(self, st):
         self.__dict__ = dict(st.__dict__)
-        self.here, self._files, self._refs = st, {}, {}
+        self.here, self._files, self._refs, self._names, self._tips = st, {}, {}, {}, {}
+
+    def name(self, repo):
+        """(remote or '', branch) of the default branch, found from git; None when git does not tell"""
+        if repo not in self._names:
+            has = lambda x: self.git(repo, 'rev-parse', '-q', '--verify', x) is not None
+            local = (self.git(repo, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads') or '').split()
+            far = (self.git(repo, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/remotes') or '').split()
+            remotes = sorted(set(x.split('/')[0] for x in far), key=lambda x: (x != 'origin', x))
+            found = None
+            for m in remotes:
+                head = (self.git(repo, 'symbolic-ref', '-q', 'refs/remotes/%s/HEAD' % m) or '').strip()
+                if head and has(head):
+                    found = m, head.split('/', 3)[3]
+                    break
+            usual = ['main', 'master', (self.git(repo, 'config', '--get', 'init.defaultBranch') or '').strip()]
+            found = found or next(((m, x) for m in remotes for x in usual if x and '%s/%s' % (m, x) in far), None)
+            found = found or next((('', x) for x in usual if x in local), None)
+            if not found and not remotes and len(local) < 2:  # nothing else it could be
+                found = '', (local or [(self.git(repo, 'branch', '--show-current') or '').strip()])[0]
+            self._names[repo] = found if found and found[1] else None
+        return self._names[repo]
+
+    def tip(self, repo):
+        """Ref with the newest code of the default branch: the local branch when it has merges that are not pushed yet"""
+        if repo not in self._tips:
+            remote, branch = self.name(repo) or ('', '')
+            ref = '%s/%s' % (remote, branch) if remote else branch
+            if remote:
+                ids = [(self.git(repo, 'rev-parse', '-q', '--verify', x) or '').strip() for x in ('refs/heads/' + branch, ref)]
+                if ids[0] and ids[0] != ids[1] and self.git(repo, 'merge-base', '--is-ancestor', ids[1], ids[0]) is not None:
+                    ref = branch
+            self._tips[repo] = ref or None
+        return self._tips[repo]
 
     def ref(self, repo):
-        """Default branch of a repository, or None when it is checked out or unknown."""
+        """Where to read the default branch, or None when it is checked out or unknown (see `aside`)."""
         if repo not in self._refs:
-            name = (self.git(repo, 'rev-parse', '--abbrev-ref', 'origin/HEAD') or '').strip()
-            if name in ('', 'origin/HEAD'):
-                name = next((x for x in ('origin/main', 'origin/master', 'main', 'master') if self.git(repo, 'rev-parse', '-q', '--verify', x)), '')
+            name = self.name(repo)
             now = (self.git(repo, 'branch', '--show-current') or '').strip()
-            self._refs[repo] = name if name and now != re.sub(r'^origin/', '', name) else None
+            self._refs[repo] = self.tip(repo) if name and now != name[1] else None
         return self._refs[repo]
+
+    def unknown(self, path):
+        repo = self.repo(path)
+        return bool(repo) and not self.name(repo)
+
+    def aside(self, path):
+        """The checked-out code is not the default branch, or nobody can tell: it must not become an entry"""
+        return bool(self.ref_of(path)) or self.unknown(path)
+
+    def committed(self, path):
+        """Lines on the default branch as committed, also while it is checked out with other edits"""
+        repo = self.repo(path)
+        return lines_at(self, repo, self.tip(repo), path) if repo and self.tip(repo) else []
 
     def ref_of(self, path):
         repo = self.repo(path)
@@ -320,7 +376,7 @@ class DefaultBranch(Store):
         'edit': the default branch is checked out and its code differs; 'ok'"""
         src = [s for s in e['src'] if path in (None, s[0])]
         if any(self.state(e['id'], s)[0] in BAD for s in src):
-            return 'old' if any(self.ref_of(s[0]) for s in src) else 'edit'
+            return 'old' if any(self.ref_of(s[0]) for s in src) else 'branch' if any(self.unknown(s[0]) for s in src) else 'edit'
         return 'branch' if any(self.here.state(e['id'], s)[0] in BAD for s in src) else 'ok'
 
 
@@ -371,7 +427,37 @@ def wanted(st, query):
 WAITING = re.compile(r'^- `(.+):(\d+)-(\d+)` on (\S+) \((\w+), (\w+)\): (.+)$')
 
 
-def waiting(st):
+def landed(st, main, row):
+    """'' = still only on its branch, else why the rule can be looked at. Merge, squash and rebase, wherever they were made."""
+    f, a, b, branch, commit, text = row
+    r = st.repo(f)
+    ref = main.tip(r) if r else None
+    if not ref:
+        return ''
+    now = main.committed(f)
+    if has_text(now, a, b, text):
+        return 'MERGED'
+    tip = (st.git(r, 'rev-parse', '-q', '--verify', 'refs/heads/' + branch) or '').strip()
+    if not tip:
+        return 'BRANCH IS GONE, text not on the default branch: check'
+    there = lines_at(st, r, tip, f)
+    if not has_text(there, a, b, text):
+        if tip.startswith(commit):
+            return ''  # not committed yet
+        if (st.git(r, 'branch', '--show-current') or '').strip() == branch and has_text(st.read(f) or [], a, b, text):
+            return ''  # the branch moved on, this part is still not committed
+    if st.git(r, 'merge-base', '--is-ancestor', tip, ref) is not None:
+        return 'BRANCH MERGED, text differs: check'
+    # Squash or rebase: the commits are others, but every line the branch added to this file has arrived.
+    base = (st.git(r, 'merge-base', tip, ref) or '').strip()
+    diff = st.git(r, 'diff', '-U0', base, tip, '--', os.path.relpath(f, r)) if base else None
+    new = set(x[1:].strip() for x in (diff or '').split('\n') if x.startswith('+') and not x.startswith('+++')) - {''}
+    if new and new <= set(x.strip() for x in now) and new - set(x.strip() for x in lines_at(st, r, base, f)):
+        return 'BRANCH MERGED (squash or rebase), text differs: check'
+    return ''
+
+
+def waiting(st, fetch=False):
     """[{line, rule, where, branch, now}] now: '' = still waiting, else why it can be looked at"""
     path, out = os.path.join(st.dir, 'waiting.md'), []
     if not os.path.exists(path):
@@ -379,19 +465,39 @@ def waiting(st):
     main = DefaultBranch(st)
     with open(path, encoding='utf-8') as f:
         rows = [m for m in (WAITING.match(x.rstrip()) for x in f) if m]
+    if fetch:
+        for r in sorted(set(x for x in (st.repo(m.group(1)) for m in rows) if x)):
+            fetch_default(st, r, main.name(r))
     for m in rows:
-        f, a, b, branch, commit, text = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6)
-        r, now = st.repo(f), ''
-        lines, ref = main.read(f) or [], (main.ref(r) if r else None) or 'HEAD'
-        tip = (st.git(r, 'rev-parse', '-q', '--verify', 'refs/heads/' + branch) or '').strip() if r else ''
-        if any(digest(lines[i:i + b - a + 1]) == text for i in range(len(lines) - (b - a))):
-            now = 'MERGED'
-        elif not tip:
-            now = 'BRANCH IS GONE, text not on the default branch: check'
-        elif not tip.startswith(commit) and st.git(r, 'merge-base', '--is-ancestor', tip, ref) is not None:
-            now = 'BRANCH MERGED, text differs: check'
-        out.append({'line': m.group(0), 'rule': m.group(7), 'where': '%s:%d-%d' % (f, a, b), 'branch': branch, 'now': now})
+        f, a, b, branch = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
+        now = landed(st, main, (f, a, b, branch, m.group(5), m.group(6)))
+        out.append({'line': m.group(0), 'rule': m.group(7), 'where': '%s:%d-%d' % (f, a, b), 'branch': branch, 'now': now,
+                    'note': NO_DEFAULT % st.repo(f) if main.unknown(f) else ''})
     return out
+
+
+def fetch_default(st, repo, name):
+    """A merge made on a website is only visible after a fetch. At most once an hour, never asks for a password, failure is silent."""
+    if not name or not name[0]:
+        return
+    full = os.path.realpath(os.path.join(st.root, repo))
+    stamp = os.path.join(tempfile.gettempdir(), 'code-mate-%s.fetch' % hashlib.sha256(full.encode()).hexdigest()[:16])
+    try:
+        if os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < 3600:
+            return
+        write(stamp, '')
+        subprocess.run(['git', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-C', full, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', name[0], name[1]],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                       env=dict(os.environ, GIT_TERMINAL_PROMPT='0'), start_new_session=True)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def remind(rows):
+    ready = sum(1 for x in rows if x['now'])
+    if ready:
+        print('WAITING LIST: %d of %d rules seem to be merged now (`wait` lists them). Finish the task first, then ask the user ONCE in this conversation '
+              'whether to record them. Record none of them before a yes.' % (ready, len(rows)))
 
 
 def cmd_wait(st, args):
@@ -411,20 +517,25 @@ def cmd_wait(st, args):
             sys.exit('wait needs the rule in words and --at PATH:START-END')
         if SECRET.search(rule):
             sys.exit('ERROR: the rule seems to contain a secret. Remove the value.')
-        if not DefaultBranch(st).ref_of(f):
+        main = DefaultBranch(st)
+        if not main.aside(f):
             sys.exit('The default branch is checked out: record an entry instead.')
+        if has_text(main.committed(f), a, b, digest(lines[a - 1:b])):
+            sys.exit('These lines are already on the default branch. Cite the lines that this branch changed. If the rule is true there too, record an entry instead.')
         r = st.repo(f)
         branch = (st.git(r, 'branch', '--show-current') or '').strip() or 'HEAD'
         line = '- `%s:%d-%d` on %s (%s, %s): %s' % (f, a, b, branch, (st.git(r, 'rev-parse', '--short=9', 'HEAD') or 'none').strip(), digest(lines[a - 1:b]), rule)
-        rows = [x for x in rows if x['rule'] != rule] + [{'line': line, 'rule': rule, 'where': '%s:%d-%d' % (f, a, b), 'branch': branch, 'now': ''}]
+        rows = [x for x in rows if x['rule'] != rule] + [{'line': line, 'rule': rule, 'where': '%s:%d-%d' % (f, a, b), 'branch': branch, 'now': '', 'note': NO_DEFAULT % r if main.unknown(f) else ''}]
     if drop or at:
         write(path, '# Waiting for the merge\n\nRules that exist only on a branch. Written by `logic.py wait`.\n\n' + ''.join(x['line'] + '\n' for x in rows))
     for i, x in enumerate(rows, 1):
         print('%d. %s  (%s, %s) [%s]' % (i, x['rule'], x['where'], x['branch'], x['now'] or 'waiting'))
+    for note in sorted(set(x['note'] for x in rows if x['note'])):
+        print(note)
     if not rows:
         print('Nothing is waiting.')
     elif any(x['now'] for x in rows):
-        print('For those not marked [waiting]: read the code on the default branch, record the rule as an entry, then wait --drop N.')
+        print('Ask the user before recording. After a yes, for those not marked [waiting]: read the code on the default branch, record the rule as an entry, then wait --drop N.')
     return 0
 
 
@@ -445,9 +556,11 @@ def cmd_find(st, args):
     notes = [n for n in st.notes if all(any(w in plain(n[2]) for w in g) for g in words)][:8]
     for name, n, line in notes:
         print('note %s:%d  %s' % (name, n, line.strip()[:220]))
-    soon = [x for x in waiting(st) if all(any(w in plain(x['rule']) for w in g) for g in words)][:5]
+    late = waiting(st, True)
+    soon = [x for x in late if all(any(w in plain(x['rule']) for w in g) for g in words)][:5]
     for x in soon:
-        print('only on branch %s: %s (%s)' % (x['branch'], x['rule'], x['where']))
+        print('%s %s: %s (%s)' % ('waiting list, seems merged from' if x['now'] else 'only on branch', x['branch'], x['rule'], x['where']))
+    remind(late)
     if not rows and not notes and not soon:
         print('Nothing recorded for these words. That does not mean the logic does not exist: research the code.')
         if st.entries:
@@ -605,11 +718,12 @@ def cmd_accept(st, args):
                 sys.exit('ERROR %s: %s must be a path below %s' % (e['id'], path, st.root))
             if lines is None or not 1 <= a <= b <= len(lines):
                 sys.exit('ERROR %s: cannot read %s:%d-%d' % ((e['id'],) + s))
+            if not (moved or here) and main.unknown(path):
+                sys.exit('%s: nothing was recorded for this entry. %s Only if the user confirms that the checked-out code is what entries should describe: accept %s --here' % (e['id'], NO_DEFAULT % main.repo(path), e['id']))
             if not (moved or here or there) and main.ref_of(path):
-                text = digest(lines[a - 1:b])
-                if not any(digest(main.read(path)[i:i + b - a + 1]) == text for i in range(len(main.read(path) or []) - (b - a))):
+                if not has_text(main.read(path) or [], a, b, digest(lines[a - 1:b])):
                     sys.exit('%s: %s:%d-%d is different on %s, and entries describe that branch. Nothing was recorded for this entry. Read it with `show %s --default`, correct the entry, then `accept %s --default`. '
-                             'A rule that exists only on this branch waits until it is merged.' % (e['id'], path, a, b, main.ref_of(path), e['id'], e['id']))
+                             'If the rule exists only on this branch, take it out of the entries and use `wait` until it is merged.' % (e['id'], path, a, b, main.ref_of(path), e['id'], e['id']))
             if new:
                 st.shift(e, s, new)
             else:
@@ -617,10 +731,11 @@ def cmd_accept(st, args):
             touched.add(st.repo(path))
             count += 1
     st.load()
+    view = st if here or there else DefaultBranch(st)
     for r in (x for x in touched if x):
         # Advance the commit only when every source of the repository matches; otherwise diff would hide older changes.
-        if all(st.state(e['id'], s)[0] in ('OK', 'MOVED') for e in st.entries for s in e['src'] if st.repo(s[0]) == r):
-            ref = main.ref(r) if there else None
+        if all(view.state(e['id'], s)[0] in ('OK', 'MOVED') for e in st.entries for s in e['src'] if st.repo(s[0]) == r):
+            ref = None if here else main.ref(r)
             c, b = st.git(r, 'rev-parse', ref or 'HEAD'), ref or st.git(r, 'rev-parse', '--abbrev-ref', 'HEAD')
             if c:
                 st.lock['repos'][r] = {'branch': (b or '').strip(), 'commit': c.strip()}
@@ -887,7 +1002,7 @@ def leads(path, before, after):
 def review_base(st, r, base):
     """Commit to compare with: the given one, else HEAD, else where this branch left the default branch if nothing is uncommitted."""
     if not base and not (st.git(r, 'status', '--porcelain', '-uno') or '').strip() and not new_files(st, r):
-        base = next((x for x in ('origin/HEAD', 'origin/main', 'origin/master') if st.git(r, 'rev-parse', '-q', '--verify', x)), None)
+        base = '/'.join(x for x in DefaultBranch(st).name(r) or () if x)  # the remote one: commits not pushed yet are part of the review
     base = base or 'HEAD'
     return base, (st.git(r, 'merge-base', base, 'HEAD') or base).strip()
 
@@ -1078,9 +1193,7 @@ def cmd_review(st, args):
         print('learn again from the default branch: show %s --default, correct, accept ... --default' % ' '.join(old))
     if rules:
         print('what is known about this code: show ' + ' '.join(i for i in rules if i not in old) if len(old) < len(rules) else 'every known rule here is out of date')
-    ready = [x for x in waiting(st) if x['now']]
-    if ready:
-        print('%d waiting rules can be recorded now: run `wait`' % len(ready))
+    remind(waiting(st, True))
     if chosen:
         path, n, size = write_diff(st, chosen, session, '-part' + number if number else '')
         print('diff: %s (%d lines, %d KB)' % (path, n, size // 1024 + 1))
@@ -1198,7 +1311,7 @@ def hook_stop(data):
             name = d + '|' + e['id']
             if any(s[0] in files and st.state(e['id'], s)[0] in ('CHANGED', 'MISSING') for s in e['src']):
                 if name not in told['entries']:
-                    (ahead if any(s[0] in files and main.ref_of(s[0]) for s in e['src']) else stale).append((name, '%s · %s' % (e['id'], e['title'])))
+                    (ahead if any(s[0] in files and main.aside(s[0]) for s in e['src']) else stale).append((name, '%s · %s' % (e['id'], e['title'])))
             elif name in told['entries'] and not st.bad(e):
                 told['entries'].remove(name)  # brought up to date: a later change is news again
         for f in sorted(files):
@@ -1218,7 +1331,7 @@ def hook_stop(data):
         cited = set(s[0] for e in st.entries for s in e['src'])
         for f in sorted(files - cited):
             name = d + '|' + f
-            if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.ref_of(f) and edited(st, f) >= 15:
+            if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.aside(f) and edited(st, f) >= 15:
                 fresh.append((name, f))
     told['entries'] += [x[0] for x in stale + ahead]
     told['files'] += [x[0] for x in fresh]

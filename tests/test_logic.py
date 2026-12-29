@@ -248,9 +248,11 @@ class Case(unittest.TestCase):
         self.assertIn('[waiting]', self.run_('wait', 'Limit', 'is 9', '--at', 'a.py:2-4')[1])
         self.assertEqual(self.run_('wait', 'Limit is 9', '--at', 'a.py:2-4')[1].count('Limit is 9'), 1)
         self.assertIn('only on branch work', self.run_('find', 'limit 9')[1])
-        self.assertNotIn('can be recorded', self.run_('review')[1])
+        self.assertNotIn('WAITING LIST', self.run_('review')[1])
         self.git(d, 'commit', '-qam', 'n')
         self.assertIn('[waiting]', self.run_('wait')[1])
+        self.assertIn('already on the default branch', self.run_('wait', 'Other', '--at', 'a.py:5-5')[1])
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 8\n')
         self.run_('wait', 'Other', '--at', 'a.py:5-5')
         self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 2\n'); self.git(d, 'commit', '-qam', 'o')
         self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 3\n')
@@ -259,8 +261,66 @@ class Case(unittest.TestCase):
         self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
         out = self.run_('wait')[1]
         self.assertIn('work) [MERGED]', out); self.assertIn('BRANCH MERGED, text differs', out)
-        self.assertIn('can be recorded now', self.run_('review')[1])
+        self.assertIn('3 of 3 rules', self.run_('review')[1])
         self.assertIn('Nothing is waiting', self.run_('wait', '--drop', '1', '2', '3')[1])
+
+    def branch(self, d):
+        return subprocess.check_output(['git', '-C', d, 'branch', '--show-current']).decode().strip()
+
+    def test_merge_made_elsewhere_is_noticed(self):
+        """Squash merge pushed from another clone: `find` fetches, notices and asks; nothing is recorded by itself."""
+        d = self.make(); main = self.branch(d)
+        far, other = tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, far, True); self.addCleanup(shutil.rmtree, other, True)
+        self.git(far, 'init', '-q', '--bare', '-b', main)
+        self.git(d, 'remote', 'add', 'origin', far); self.git(d, 'push', '-q', 'origin', main)
+        self.git(d, 'checkout', '-qb', 'work')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\nmore = 2\n')
+        self.run_('wait', 'Limit is 9', '--at', 'a.py:2-4'); self.run_('wait', 'More is 2', '--at', 'a.py:6-6')
+        # same branch name checked out, edits carried over to the default branch: not merged
+        self.git(d, 'stash'); self.git(d, 'checkout', '-q', main); self.git(d, 'stash', 'pop')
+        self.assertEqual(self.run_('wait')[1].count('[waiting]'), 2)
+        self.git(d, 'checkout', '-q', 'work')
+        self.git(d, 'commit', '-qam', 'n'); self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\nmore = 3\n'); self.git(d, 'commit', '-qam', 'o')
+        self.git(d, 'push', '-q', 'origin', 'work')
+        self.assertNotIn('WAITING LIST', self.run_('find', 'limit')[1])
+        self.git(other, 'clone', '-q', far, '.'); self.git(other, 'merge', '-q', '--squash', 'origin/work')
+        self.git(other, 'commit', '-qm', 'squash'); self.git(other, 'push', '-q', 'origin', main)
+        self.assertNotIn('WAITING LIST', self.run_('find', 'limit')[1], 'fetched less than an hour ago')
+        self.env['TMPDIR'] = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, self.env['TMPDIR'], True)
+        with open(self.entry) as f:
+            before = f.read()
+        out = self.run_('find', 'limit')[1]
+        self.assertIn('2 of 2 rules', out); self.assertIn('ask the user', out)
+        out = self.run_('wait')[1]
+        self.assertIn('[MERGED]', out); self.assertIn('squash or rebase', out)
+        with open(self.entry) as f:
+            self.assertEqual(f.read(), before)
+
+    def test_merge_that_is_not_pushed(self):
+        d = self.make(); main = self.branch(d)
+        self.git(d, 'update-ref', 'refs/remotes/origin/' + main, 'HEAD')
+        self.git(d, 'checkout', '-qb', 'work')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\n')
+        self.run_('wait', 'Limit is 9', '--at', 'a.py:2-4'); self.git(d, 'commit', '-qam', 'n')
+        self.git(d, 'checkout', '-q', main); self.git(d, 'merge', '-q', '--no-ff', '-m', 'm', 'work'); self.git(d, 'checkout', '-qb', 'next')
+        self.assertIn('[MERGED]', self.run_('wait')[1])
+
+    def test_default_branch_is_found_or_nothing_is_recorded(self):
+        d = self.make()
+        self.git(d, 'branch', '-m', 'develop'); self.git(d, 'checkout', '-qb', 'work')
+        self.git(d, 'config', 'init.defaultBranch', 'none')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\n')
+        for more in ((), ('--default',)):
+            code, out = self.run_('accept', 'PAY-01', *more)
+            self.assertNotEqual(code, 0, out); self.assertIn('set-head', out)
+        self.assertIn('this branch changes its lines', self.run_('review')[1])
+        self.assertIn('set-head', self.run_('wait', 'Limit is 9', '--at', 'a.py:2-4')[1])
+        self.git(d, 'config', 'init.defaultBranch', 'develop')
+        self.assertIn('different on develop', self.run_('accept', 'PAY-01')[1])
+        self.git(d, 'update-ref', 'refs/remotes/up/trunk', 'develop'); self.git(d, 'update-ref', 'refs/remotes/up/main', 'develop')
+        self.git(d, 'symbolic-ref', 'refs/remotes/up/HEAD', 'refs/remotes/up/trunk')
+        self.assertIn('different on up/trunk', self.run_('accept', 'PAY-01')[1])
 
     def test_keep_entry(self):
         self.closed()

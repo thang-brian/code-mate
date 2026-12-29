@@ -72,7 +72,11 @@ Entries describe the default branch, such as `main`. A feature branch does not c
 on, `ask` and `review` learn the entries they need again from there, without switching your branch.
 
 After a larger change, Claude also records what it did not expect to find in the code. Rules that exist only on your branch wait in
-`waiting.md` until the branch is merged.
+`waiting.md` until the branch is merged. It does not matter where or how you merge: on the website, in a terminal, with a merge commit, squash or
+rebase. The next `ask` or `review` notices it and asks whether to record the rules. To see merges made elsewhere, the plugin runs `git fetch` for
+the default branch, at most once an hour and only while something is waiting.
+
+The default branch is found from git, whatever its name. If git does not know it, nothing is recorded and Claude tells you the command to set it.
 
 Entries written by `learn` were traced from end to end. Entries that come from a single question or change are marked
 `confidence: partial` and rank lower until `learn` completes them.
