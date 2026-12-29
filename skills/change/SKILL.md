@@ -1,0 +1,38 @@
+---
+name: change
+description: Make a code change without going beyond the request - pin down what may change, find everything that shares the code or is closed on purpose, edit narrowly, check the result. Use before editing, without being asked, for any request to open, reopen, enable, close, hide or change behaviour, or when the code is shared.
+user-invocable: false
+---
+
+# Change only what was asked
+
+Request: $ARGUMENTS
+
+`logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`.
+
+**Small and local?** One place, nothing closed on purpose, no function, setting or template that others use: make the edit and
+skip the rest.
+
+1. **Pin down the request** in three lines: what changes, for whom and on which pages, what stays as it is.
+2. **List what is closed.** `logic closed <words>`, with the words of the request and the code's own. Then `logic find <topic>`.
+   Judge each place by the reason in its mark, not by the function or link it uses:
+   - the request names it: in scope
+   - same mark, same function or same link, but another feature, page or user type: **stays closed**
+   - unclear: ask the user, with the list. One question for all of them. Do not open it meanwhile.
+3. **List who shares the code** you are about to change: `trace_path(direction="inbound")` and `git grep` for each function,
+   setting, template, style or script, and `logic file <path>:<line>` for recorded rules the edit would break. Stored data or a request
+   format: find every other reader and writer. If a rule would break and that was not the request, ask before editing ([research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md)).
+4. **Choose the narrowest edit.**
+   - Change the requested place, not the shared function, flag or template behind it.
+   - If the shared part must change, add a parameter or condition whose default keeps the old behaviour for everyone else.
+   - Never flip a global switch to open one page. Never search and replace a mark or condition across files.
+   - No refactoring, renaming, formatting or fixing of other things on the way. Mention them at the end instead.
+5. **Set the scope** when something closed is to be opened. The user confirms the list once:
+   `logic scope "<request>" --open <path:line> ... --files <path> ... --session ${CLAUDE_SESSION_ID}`
+   List only places the request names. Never widen the scope to get past a question: a refusal means it stays closed.
+6. **Edit**, with the edit tools rather than `sed` or scripts, so that the guard sees each change.
+7. **Review.** When the work is finished, follow the `code-mate:review` skill once for the whole change.
+
+**Report**, in the user's language and in this order: what was changed (`file:line`); what looks related and was left closed; what shared code was touched
+and why the others are unaffected; what was not checked. If the user says that something is closed on purpose and the code
+does not show it, record it (`keep:` in [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)).

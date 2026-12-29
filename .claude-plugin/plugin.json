@@ -1,0 +1,7 @@
+{
+  "name": "code-mate",
+  "displayName": "Code Mate",
+  "version": "0.5.1",
+  "license": "MIT",
+  "description": "Research any codebase through its code index, learn its business logic as entries tied to exact source lines, flag which entries to re-read when the code changes, keep changes within the request, and review finished code for scope, side effects and security."
+}

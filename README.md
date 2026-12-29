@@ -1,0 +1,124 @@
+# Code Mate
+
+A Claude Code plugin that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
+keeps changes within what you asked for, and reviews the result, security included.
+
+It works with any language and any codebase. Claude replies in the language you write in.
+
+## Commands
+
+| Command | Use it to |
+|---|---|
+| `/code-mate:ask <question>` | Find out how the system behaves, or what a planned change would affect. Answers cite file and line. |
+| `/code-mate:review` | Check finished code: changes beyond the request, side effects, security holes, bugs, outdated notes. |
+| `/code-mate:learn [area]` | Learn a codebase, or one area of it. Leave the area empty to start with a survey. |
+
+Day to day you need `ask` and `review`. Use `learn` once when you start on a codebase or a new area. Claude can also start them on
+its own when they fit. Before it edits code, Claude follows a fourth skill, `change`, which pins down what the request covers.
+You do not call that one yourself.
+
+`review` looks at your uncommitted changes. If there are none, it looks at the commits of the current branch.
+`/code-mate:review deep` also runs Claude Code's built-in `security-review` and `code-review`. That is more thorough and costs much more.
+
+## Install
+
+**Claude Code**, from GitHub:
+
+```
+claude plugin marketplace add thang-brian/code-mate
+claude plugin install code-mate@code-mate
+```
+
+From a local copy, replace the first line with `claude plugin marketplace add /path/to/code-mate`.
+Then start a new session, or run `/reload-plugins` in the current one.
+
+**claude.ai and Cowork:** zip the contents of this folder and upload the file under **Customize > Plugins**.
+
+Then run `/code-mate:learn` once in your project.
+
+### Requirements
+
+- Python 3.8 or later, and git. No Python packages are needed.
+- Recommended: [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), installed separately, for fast search through a
+  code index. Claude indexes a repository that has no index yet, or an old one. Without it the plugin uses `git grep`, which
+  is slower.
+
+## What it remembers
+
+What Claude learns is written to a `.code-logic/` folder next to your code, never into the plugin. Several related repositories
+can share one folder in their parent directory. You decide whether to commit it. It describes how your system works, so think
+twice before you commit it to a public repository.
+
+Each entry states a rule and the lines that prove it:
+
+```
+### PAY-03 · A failed renewal keeps access for 7 days
+- The nightly job retries a failed charge on days 1, 3 and 7. After day 7 it sets `users.plan = free`.
+
+Sources:
+- `billing/jobs/renew.py:41-68` — retry days and the downgrade
+```
+
+The plugin stores a hash of those lines. When they change, it names the entries to read again. When they only move to other line
+numbers, it corrects the numbers itself. An unchanged hash means that the cited lines are the same. It does not prove that no
+other code changes the behaviour.
+
+Entries written by `learn` were traced from end to end. Entries that come from a single question or change are marked
+`confidence: partial` and rank lower until `learn` completes them.
+
+## Staying within the request
+
+Code is often closed on purpose: a hidden button, a page behind a flag. One request to reopen something can easily reopen
+its neighbours, because they share a function or a marker.
+
+- List the markers your code uses in `.code-logic/closed.md`. `learn` looks for them too.
+- When Claude is about to change such a place, you are asked first. For a request to reopen something, you approve the list of
+  places once. Everything outside the list still needs your answer.
+- At the end of a turn, the plugin names shared functions, settings and templates that were changed, and the files that use them.
+
+A `closed.md` looks like this:
+
+```
+question: Open something that is closed on purpose?
+
+- `DISABLED-FOR-LAUNCH` — hidden until the full launch
+```
+
+## Security review
+
+Every `review` checks the changed code for prices or permissions taken from the browser, missing permission checks, unsafe file
+paths, queries, commands and output, removed checks, and secrets in code. The script points at suspicious lines. Claude reads
+the code before it calls something a problem. Lines that look like a secret are reported by position only.
+
+## Limits
+
+- The guard sees places that carry a listed marker or have an entry with a `keep:` line. It does not see code that was closed without either.
+- Hooks see edits made with Claude's edit tools. Changes made through shell commands show up only in `review`.
+- Effects through data, CSS or names built at run time can be missed. Test the result in the running application.
+- The security check is a reading of the change. It is not a penetration test, and it does not cover server settings or
+  vulnerabilities in dependencies.
+
+## What runs on your machine
+
+Three hooks call `scripts/logic.py`: before an edit, after an edit, and at the end of a turn. The script uses only the Python standard
+library and git, makes no network requests, and writes only to `.code-logic/` and to temporary files. During work the hooks stay silent
+unless a closed place is about to change, and a turn ends with at most one summary.
+
+You can use the script directly, for example in CI:
+
+```
+python3 scripts/logic.py review --base origin/main   # exit code 1 if a closed place was opened outside the approved scope
+python3 scripts/logic.py check                       # which entries no longer match the code
+python3 scripts/logic.py                             # all commands
+```
+
+## Development
+
+```
+python3 -m unittest discover -s tests
+claude plugin validate .
+```
+
+## License
+
+[MIT](LICENSE)

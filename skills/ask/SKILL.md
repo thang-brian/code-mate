@@ -1,0 +1,35 @@
+---
+name: ask
+description: Answer how this codebase behaves (business rules, conditions, limits, what happens when) from recorded logic and the code index, with file and line for each claim. Use for any question about existing behaviour, for what a planned change would affect, and before coding in an area whose rules are not known yet.
+argument-hint: "[question]"
+---
+
+# Answer from code, not from memory
+
+Question: $ARGUMENTS
+
+1. **Look up.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py" find <2-4 key words>`, then `show ID` for what fits.
+   Search in the language the entries are written in, and with the code's own domain words, not only with the user's words.
+   When a pair was missing (the same thing named differently in the code, the entries or the question), add it to
+   `.code-logic/terms.md`. If the code is on another machine, run the copy there:
+   `python3 <root>/.code-logic/logic.py`. If there is no store, go to step 3.
+2. **Open the cited lines** in the current files, even when the check says OK. If a source is CHANGED or MISSING, treat the
+   entry as a hint and research again. An entry marked `[PARTIAL]` is a lead, not an answer: check the parts it leaves open.
+3. **Research what the entries do not cover** with the index. If the repository has no index or it is behind the code, index it
+   first. Read
+   [research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) for the calls and their blind spots.
+   Follow the whole path: entry point, condition, write, and who reads the result.
+   For "what would this change affect?": `logic.py file <path>:<line>` for recorded rules, `trace_path(direction="inbound")` and
+   `git grep` for callers, and every other reader and writer of the same data.
+4. **Try to break the answer** before giving it. For "only", "always" or "never", search every writer and reader.
+   For several apps or repositories, check each; copies drift apart.
+5. **Answer** in the user's language. First the answer in one or two sentences, then the conditions and exceptions, with
+   `file:line` for each. Separate what the code shows from what you infer, and name what you could not check
+   (database contents, settings, external services). Give the branch when it is not the default one.
+6. **Keep it, sparingly.** Correct an entry that was wrong. If a store exists and research found a business rule that took more
+   than one search and would be costly to guess, extend the entry on that subject, or add one if there is none, as described in
+   [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md). A new entry from here carries `confidence: partial (ask)`.
+   Run `accept ID` and say so in one line. Record nothing for a small or one-off question.
+   If no store exists, offer the `learn` skill in one line. Do not create a store just to answer.
+
+Do not change application code for a question.

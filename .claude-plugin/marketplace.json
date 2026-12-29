@@ -1,0 +1,13 @@
+{
+  "name": "code-mate",
+  "owner": {
+    "name": "Code Mate contributors"
+  },
+  "plugins": [
+    {
+      "name": "code-mate",
+      "source": "./",
+      "description": "A teammate that knows the codebase: answers from the code, keeps changes within the request, and reviews the result, security included"
+    }
+  ]
+}

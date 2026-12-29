@@ -1,0 +1,271 @@
+"""Run: python3 -m unittest discover -s tests"""
+import json, os, shutil, subprocess, sys, tempfile, unittest
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts', 'logic.py')
+ENTRY = '# Billing\n\n### PAY-01 · Login limit\n- Blocks after 5.\n\nSources:\n- `%s:2-4` — limit\n\n## Notes\n\n| price | see PAY-01 |\n'
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        self.env = {k: v for k, v in os.environ.items() if k != 'CODE_LOGIC_DIR'}
+
+    def run_(self, *a, cwd=None, stdin=''):
+        p = subprocess.run([sys.executable, '-B', SCRIPT] + list(a), cwd=cwd or self.root, env=self.env, input=stdin.encode(),
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return p.returncode, p.stdout.decode()
+
+    def git(self, d, *a):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', d] + list(a), check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def make(self, repo='.'):
+        d = os.path.normpath(os.path.join(self.root, repo))
+        os.makedirs(d, exist_ok=True)
+        self.src = os.path.join(d, 'a.py')
+        self.write('import x\ndef limit():\n    n = 5\n    return n\nend = 1\n')
+        self.git(d, 'init', '-q'); self.git(d, 'add', '-A'); self.git(d, 'commit', '-qm', 'x')
+        self.assertEqual(self.run_('init')[0], 0)
+        self.entry = os.path.join(self.root, '.code-logic', 'entries', 'pay.md')
+        with open(self.entry, 'w') as f:
+            f.write(ENTRY % os.path.normpath(os.path.join(repo, 'a.py')))
+        self.assertIn('NEW', self.run_('check')[1])
+        self.assertEqual(self.run_('accept', 'PAY-01')[0], 0)
+        self.assertEqual(self.run_('check')[0], 0)
+        return d
+
+    def write(self, t):
+        with open(self.src, 'w') as f:
+            f.write(t)
+
+    def test_no_store(self):
+        self.assertEqual(self.run_('check')[0], 3)
+
+    def test_change_move_delete(self):
+        self.make()
+        self.write('# new\nimport x\ndef limit():\n    n = 5\n    return n\nend = 1\n')
+        code, out = self.run_('check')
+        self.assertEqual(code, 0); self.assertIn('2-4 -> 3-5', out); self.assertNotIn('RE-READ PAY', out)
+        self.assertNotIn('LINES UPDATED', self.run_('check')[1])
+        with open(self.entry) as f:
+            self.assertIn('a.py:3-5`', f.read())
+        self.write('# new\nimport x\ndef limit():\n    n = 6\n    return n\nend = 1\n')
+        code, out = self.run_('check')
+        self.assertEqual(code, 1); self.assertIn('around line 3', out)
+        self.run_('accept', '--moved')
+        self.assertEqual(self.run_('check')[0], 1, '--moved must not accept a changed block')
+        self.assertIn('RE-READ', self.run_('diff')[1])
+        os.remove(self.src)
+        self.assertIn('MISSING', self.run_('check')[1])
+        self.assertNotEqual(self.run_('accept', 'PAY-01')[0], 0)
+
+    def test_many_repos_and_subfolder(self):
+        d = self.make('svc')
+        self.write('import x\ndef limit():\n    n = 7\n    return n\n')
+        self.assertIn('PAY-01', self.run_('file', 'a.py:3', cwd=d)[1])
+        self.assertIn('RE-READ', self.run_('diff', '.', cwd=d)[1])
+
+    def test_rename(self):
+        d = self.make()
+        self.git(d, 'mv', 'a.py', 'b.py')
+        self.assertIn('renamed to b.py', self.run_('diff')[1])
+
+    def test_find_without_accents_and_notes(self):
+        self.make()
+        with open(self.entry, 'a', encoding='utf-8') as f:
+            f.write('\n### PAY-09 · Límite de sesión, Đà Nẵng\n- x\n')
+        self.assertIn('PAY-09', self.run_('find', 'limite de sesion')[1])
+        self.assertIn('PAY-09', self.run_('find', 'da nang')[1])
+        self.assertIn('note pay.md', self.run_('find', 'price')[1])
+        self.assertEqual(self.run_('find', 'zzz')[0], 1)
+
+    def test_copies_are_not_guessed(self):
+        self.make()
+        block = 'def limit():\n    n = 5\n    return n\n'
+        self.write('# a\n# b\n' + block + '# c\n' + block)
+        self.assertIn('2 identical copies', self.run_('check')[1])
+        with open(self.entry) as f:
+            self.assertIn('a.py:2-4`', f.read())
+        self.run_('accept', '--moved')
+        with open(self.entry) as f:
+            self.assertIn('a.py:3-5`', f.read())
+
+    CLOSED = ('<?php if (false): // [OFF-1] export button ?>\n<a href="<?= link_to(1) ?>">open</a>\n<?php endif; // end [OFF-1] ?>\n<p>x</p>\n'
+              '<?php if (false): // [OFF-1] import button ?>\n<b>all</b>\n<i>\n<a href="<?= link_to(1) ?>">open</a>\n<?php endif; ?>\n')
+
+    def closed(self):
+        d = self.make()
+        self.page = os.path.join(d, 'views', 'page.php')
+        os.makedirs(os.path.dirname(self.page))
+        for name, text in (('views/page.php', self.CLOSED), ('lib.php', 'function link_to($x) {\n    return $x;\n}\n'), ('views/other.php', '<?= link_to(2) ?>\n')):
+            with open(os.path.join(d, name), 'w') as f:
+                f.write(text)
+        with open(os.path.join(d, '.code-logic', 'closed.md'), 'w') as f:
+            f.write('# Closed\n\nquestion: Open it?\n\n- `OFF-1` — not ready\n')
+        self.git(d, 'add', '-A'); self.git(d, 'commit', '-qm', 'y')
+        return d
+
+    def before(self, old='', new='', session='', **t):
+        ev = {'session_id': session or os.path.basename(self.root), 'cwd': self.root, 'tool_input': t or {'file_path': self.page, 'old_string': old, 'new_string': new}}
+        code, out = self.run_('hook', 'before', stdin=json.dumps(ev), cwd='/')
+        self.assertEqual(code, 0)
+        if not out:
+            return ''
+        out = json.loads(out)['hookSpecificOutput']
+        self.assertEqual(out['permissionDecision'], 'ask')
+        return out['permissionDecisionReason']
+
+    def test_closed_places(self):
+        d = self.closed()
+        first, second = '<?php if (false): // [OFF-1] export button ?>', '<?php if (false): // [OFF-1] import button ?>'
+        out = self.run_('closed', 'open')[1]
+        self.assertIn('2 of 2', out); self.assertIn('ANOTHER', out)
+        self.assertEqual(self.before('<p>x</p>', '<p>y</p>'), '', 'other edits are silent')
+        self.assertEqual(self.before('<?php endif; // end [OFF-1] ?>', '<?php endif; ?>'), '')
+        self.assertIn('export', self.before(first, '<?php if (true): ?>'))
+        self.assertIn('import', self.before('<b>all</b>', '<b>everything</b>'), 'the line below a mark counts')
+        cmd = 'python3 %s scope "Reopen export" --open views/page.php:1' % SCRIPT
+        self.assertIn('page.php:1', self.before(command=cmd)); self.assertNotIn('import', self.before(command=cmd))
+        self.assertEqual(self.before(command='python3 %s find x' % SCRIPT), '')
+        s = os.path.basename(self.root)
+        self.assertNotEqual(self.run_('scope', 'x', '--open', 'views/page.php:4')[0], 0)
+        self.assertEqual(self.run_('scope', 'Reopen export', '--open', 'views/page.php:1', '--files', 'views', '--session', s)[0], 0)
+        self.assertEqual(self.before(first, '<?php if (true): ?>'), '')
+        self.assertIn('import', self.before(second, '<?php if (true): ?>'))
+        self.assertIn('import', self.before(file_path=self.page, content='<p>rewritten</p>\n'))
+        self.assertIn('export', self.before(first, 'x', session='someoneelse'))
+        with open(self.page, 'w') as f:
+            f.write(self.CLOSED.replace(first, '<?php if (true): ?>'))
+        code, out = self.run_('review', '--session', s)
+        self.assertEqual(code, 0, out); self.assertIn('opened, in scope', out)
+        with open(self.page, 'w') as f:
+            f.write(self.CLOSED.replace('if (false)', 'if (true)'))
+        with open(os.path.join(d, 'lib.php'), 'w') as f:
+            f.write('function link_to($x) {\n    return $x + 1;\n}\n')
+        code, out = self.run_('review', '--session', s)
+        self.assertEqual(code, 1); self.assertIn('OUTSIDE THE SCOPE: views/page.php:5', out)
+        self.assertIn('file outside the scope', out); self.assertIn('`link_to` is also used by 2 other files', out)
+        self.hook('touch', os.path.join(d, 'lib.php'))
+        self.assertIn('`link_to`', self.hook('stop'))
+        self.hook('touch', os.path.join(d, 'lib.php'))
+        self.assertNotIn('`link_to`', self.hook('stop'))
+
+    def test_review_security_leads(self):
+        d = self.closed()
+        lib = os.path.join(d, 'lib.php')
+        with open(lib, 'w') as f:
+            f.write('function link_to($x) {\n    require_permission($x);\n    return $x;\n}\n')
+        self.git(d, 'add', '-A'); self.git(d, 'commit', '-qm', 'z')
+        with open(lib, 'w') as f:
+            f.write("function link_to($x) {\n    $price = $_POST['price'];\n    $role = $_COOKIE['role'];\n    readfile($dir . $x);\n    // api_key = 'abcd1234efgh5678'\n    return $x;\n}\n")
+        with open(os.path.join(d, 'new.js'), 'w') as f:
+            f.write("el.innerHTML = name;\nconst a = 1;\n")
+        code, out = self.run_('review')
+        self.assertEqual(code, 0, out)
+        for x in ('line 2 money or rights', 'line 3 money or rights', 'line 4 file path', 'line 5 possible secret', 'a check was removed', 'new.js (new)', 'line 1 output without'):
+            self.assertIn(x, out)
+        self.assertNotIn('abcd1234', out); self.assertNotIn('const a', out)
+        with open(self.src) as f:
+            t = f.read()
+        with open(self.src, 'w') as f:
+            f.write(t.replace('n = 5', 'n = 50'))
+        self.assertIn('re-read: PAY-01', self.run_('review')[1])
+
+    def test_review_without_store_and_on_a_branch(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        self.git(d, 'init', '-q')
+        with open(os.path.join(d, 'a.py'), 'w') as f:
+            f.write('x = 1\n')
+        self.git(d, 'add', '-A'); self.git(d, 'commit', '-qm', 'a')
+        self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        with open(os.path.join(d, 'a.py'), 'w') as f:
+            f.write('os.system(cmd)\n')
+        self.git(d, 'commit', '-qam', 'b')
+        code, out = self.run_('review', cwd=d)
+        self.assertEqual(code, 0, out); self.assertIn('left origin/main', out); self.assertIn('command or code', out)
+
+    def test_keep_entry(self):
+        self.closed()
+        with open(self.entry) as f:
+            t = f.read()
+        with open(self.entry, 'w') as f:
+            f.write(t.replace('- Blocks', 'keep: agreed with legal\n- Blocks'))
+        self.page = self.src
+        self.assertIn('agreed with legal', self.before('    n = 5', '    n = 50'))
+        self.assertEqual(self.before('end = 1', 'end = 2'), '')
+        self.run_('scope', 'raise limit', '--open', 'PAY-01', '--session', os.path.basename(self.root))
+        self.assertEqual(self.before('    n = 5', '    n = 50'), '')
+
+    def test_terms_across_languages(self):
+        self.make()
+        self.assertIn('terms.md', self.run_('find', 'ログイン制限')[1])
+        with open(os.path.join(self.root, '.code-logic', 'terms.md'), 'w', encoding='utf-8') as f:
+            f.write('# Terms\n\n- connexion = login = ログイン\n- límite = 制限 = limit\n')
+        for q in ('ログイン 制限', 'ログイン制限', 'ログインの制限', 'login limit', 'límite connexion', 'connexion 5'):
+            code, out = self.run_('find', q)
+            self.assertEqual(code, 0, q); self.assertIn('PAY-01', out, q); self.assertNotIn('Closest', out, q)
+        self.assertNotIn('PAY-01', self.run_('find', '退会')[1])
+
+    def test_partial(self):
+        self.make()
+        with open(self.entry, 'a') as f:
+            f.write('\n### PAY-02 · Limit again\nconfidence: partial (ask)\n- login limit\n\nSources:\n- `a.py:5-5`\n')
+        self.run_('accept', 'PAY-02')
+        out = self.run_('list', '--partial')[1]
+        self.assertIn('PAY-02', out); self.assertNotIn('PAY-01', out); self.assertIn('(1 partial)', out)
+        found = self.run_('find', 'login limit')[1]
+        self.assertLess(found.index('PAY-01'), found.index('PAY-02'), 'fully traced entries come first')
+
+    def hook(self, name, path=None, **more):
+        ev = dict({'session_id': os.path.basename(self.root)}, **more)
+        if path:
+            ev['tool_input'] = {'file_path': path}
+        code, out = self.run_('hook', name, stdin=json.dumps(ev), cwd='/')
+        self.assertEqual(code, 0)
+        return json.loads(out)['hookSpecificOutput']['additionalContext'] if out else ''
+
+    def test_hooks(self):
+        self.make()
+        self.assertEqual(self.hook('stop'), '')
+        for n in (7, 8, 9):  # several edits in one turn
+            self.write('import x\ndef limit():\n    n = %d\n    return n\nend = 1\n' % n)
+            self.assertEqual(self.hook('touch', self.src), '', 'silent while working')
+        self.assertEqual(self.hook('stop', background_tasks=[{'type': 'subagent'}]), '')
+        self.assertEqual(self.hook('stop', stop_hook_active=True), '')
+        self.assertEqual(self.hook('stop').count('PAY-01'), 1)
+        self.hook('touch', self.src)
+        self.assertEqual(self.hook('stop'), '', 'not repeated')
+        self.run_('accept', 'PAY-01'); self.hook('touch', self.src); self.hook('stop')
+        self.write('import x\ndef limit():\n    n = 1\n    return n\nend = 1\n'); self.hook('touch', self.src)
+        self.assertIn('PAY-01', self.hook('stop'), 'news again after it was brought up to date')
+
+    def test_hook_shift_undo_and_new_files(self):
+        self.make()
+        self.write('# one\n# two\nimport x\ndef limit():\n    n = 5\n    return n\nend = 1\n')
+        self.hook('touch', self.src)
+        self.assertEqual(self.hook('stop'), '')
+        with open(self.entry) as f:
+            self.assertIn('a.py:4-6`', f.read())
+        for name in ('b.py', 'readme.md', 'test_b.py'):
+            with open(os.path.join(self.root, name), 'w') as f:
+                f.write('x = 1\n')
+            self.hook('touch', os.path.join(self.root, name))
+        self.hook('touch', self.entry)
+        out = self.hook('stop')
+        self.assertIn('b.py.', out); self.assertNotIn('readme', out); self.assertNotIn('test_b', out); self.assertNotIn('pay.md', out)
+        self.hook('touch', os.path.join(self.root, 'b.py'))
+        self.assertEqual(self.hook('stop'), '')
+        self.assertEqual(self.run_('hook', 'stop', stdin='broken'), (0, ''))
+
+    def test_secret_refused_and_not_stored(self):
+        self.make()
+        with open(os.path.join(self.root, '.code-logic', 'lock.json')) as f:
+            lock = f.read()
+        self.assertNotIn('def limit', lock)
+        with open(self.entry, 'a') as f:
+            f.write('\n### PAY-02 · x\n- AKIA' + 'A' * 16 + '\n- `a.py:1-1`\n')
+        self.assertIn('secret', self.run_('accept', 'PAY-02')[1])
+
+
+if __name__ == '__main__':
+    unittest.main()

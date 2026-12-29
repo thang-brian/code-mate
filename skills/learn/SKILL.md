@@ -1,0 +1,53 @@
+---
+name: learn
+description: Learn the business logic of a codebase and record it as entries tied to source lines, so later questions and changes start from verified knowledge. Use when asked to learn, map, document or onboard onto a codebase or one of its areas, or to refresh what was learned.
+argument-hint: "[area or repository, empty = survey first]"
+---
+
+# Learn a codebase
+
+Scope: $ARGUMENTS
+
+Read [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md) and
+[research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) first. `logic` below means
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`. Never change application code.
+
+## 1. Store
+
+Run `logic list`. If there is no store, choose the root: the repository, or the parent folder when several repositories share
+users, data or sign-in. Then `logic init <root>`. If a store exists, extend it and run `logic check` first.
+Make sure each repository in scope has a current index (research.md, first section).
+
+## 2. Survey (no scope given, or no map yet)
+
+- Read the README, CLAUDE.md or AGENTS.md. They are claims to verify, not sources.
+- `get_architecture` for routes, entry points and hotspots. List scheduled jobs, webhooks and queue consumers too: rules hide there.
+- Files that change most: `git log --since="1 year ago" --name-only --format= | sort | uniq -c | sort -rn | head -40`.
+- Look for things closed on purpose: `if (false)`, `DISABLED`, feature flags, commented-out links, and commits that say hide or
+  disable. If people use a mark, write it to `closed.md`. Ask the user about what looks closed but has no mark.
+- Write `map.md`: one row per domain with entry points, repositories, state (`learned` / `partly` / `not yet`) and its order.
+  Put first what is expensive to get wrong: money, access rights, personal data, irreversible actions, contracts between services.
+  Then what is asked or changed often.
+
+Show the map to the user in a few lines, and start with the first domain without waiting.
+
+## 3. One domain at a time
+
+0. `logic list --partial`: complete the partial entries of this domain through the steps below, then remove their
+   `confidence:` line.
+1. Find every entry point: route, job, webhook, admin screen, API.
+2. Follow each to its effect: conditions, writes, calls to other services, what is shown on failure.
+3. For each state (column, session key, flag), list all writers and readers. Differences between them are the entries worth having.
+4. Compare parallel implementations and record the differences.
+5. Add the domain's words to `terms.md`: what the code, the screens and the users call the same thing, in every language used.
+6. Write entries for what someone would otherwise guess wrong. About 5 to 15 per domain; ten correct ones beat fifty shallow ones.
+
+## 4. Refute before recording
+
+For each entry, reopen the cited lines and look for a counterexample: another path, an early return, a setting, an older API.
+Correct it or mark the part "not confirmed". Only then `logic accept ID...`, and finish with `logic check`.
+
+## 5. Report
+
+Update `map.md`. Tell the user, in their language, which domains are done, the few findings that matter most, what looks wrong in the code
+(reported, not fixed), and what comes next. For a large codebase stop after one or two domains and say so.
