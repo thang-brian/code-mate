@@ -6,6 +6,7 @@
   terms.md                 words that mean the same, so any of them finds the entry
   map.md                   domains, their order, and what is not learned yet
   closed.md                marks that show a place is closed on purpose
+  waiting.md               rules that exist only on a branch, until it is merged (written by the script)
   lock.json                hashes of the cited lines (written by the script, no source text inside)
   logic.py                 copy of the script, so it also works without the plugin
 ```
@@ -26,7 +27,7 @@ Sources:
 ```
 
 - **Partial entries.** An entry whose flow was not followed from every entry point to every write and reader carries the line
-  `confidence: partial (ask)` directly under its heading, with where it came from in brackets (`ask` or `change`). `list` and
+  `confidence: partial (ask)` directly under its heading, with where it came from in brackets (`ask`, `change` or `review`). `list` and
   `find` mark it `[PARTIAL]`, and `find` lists it after full entries. No such line means it went through all steps of `learn`.
   Remove the line only after doing that work, then `accept` it.
 - **Kept on purpose.** `keep: <reason>` directly under the heading says that this behaviour is a decision and must not change by
@@ -51,7 +52,9 @@ recorded as fact.
 - `logic accept ID` refuses text that the default branch does not have. After learning from the default branch, with its line numbers:
   `logic accept ID --default`. Line numbers follow the checked-out code by themselves when the text is the same.
 - Out of date against the default branch: learn that entry again, when it is needed, without asking. Not the whole store.
-- Changed only by the checked-out branch: leave it until the merge.
+- Changed only by the checked-out branch: leave it until the merge. A new rule of the branch goes to the waiting list:
+  `logic wait "<rule>" --at <path>:<start>-<end>`. `logic wait` alone says which ones are merged. Read those on the default branch,
+  record them as entries, then `logic wait --drop N`.
 - `logic accept ID --here` records the checked-out branch anyway, only when the user wants that.
 
 ## Terms

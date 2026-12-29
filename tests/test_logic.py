@@ -238,6 +238,30 @@ class Case(unittest.TestCase):
             self.assertIn('n = 9', f.read())
         self.assertEqual(self.run_('accept', 'PAY-01', '--here')[0], 0)
 
+    def test_waiting_rules(self):
+        d = self.make()
+        self.assertNotEqual(self.run_('wait', 'Limit is 9', '--at', 'a.py:2-4')[0], 0, 'on the default branch')
+        self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git(d, 'checkout', '-qb', 'work')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 1\n')
+        self.assertNotEqual(self.run_('wait', 'x', '--at', 'a.py:2-99')[0], 0)
+        self.assertIn('[waiting]', self.run_('wait', 'Limit', 'is 9', '--at', 'a.py:2-4')[1])
+        self.assertEqual(self.run_('wait', 'Limit is 9', '--at', 'a.py:2-4')[1].count('Limit is 9'), 1)
+        self.assertIn('only on branch work', self.run_('find', 'limit 9')[1])
+        self.assertNotIn('can be recorded', self.run_('review')[1])
+        self.git(d, 'commit', '-qam', 'n')
+        self.assertIn('[waiting]', self.run_('wait')[1])
+        self.run_('wait', 'Other', '--at', 'a.py:5-5')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 2\n'); self.git(d, 'commit', '-qam', 'o')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 3\n')
+        self.run_('wait', 'Third', '--at', 'a.py:5-5'); self.git(d, 'commit', '-qam', 'p')
+        self.write('import x\ndef limit():\n    n = 9\n    return n\nend = 4\n'); self.git(d, 'commit', '-qam', 'q')
+        self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        out = self.run_('wait')[1]
+        self.assertIn('work) [MERGED]', out); self.assertIn('BRANCH MERGED, text differs', out)
+        self.assertIn('can be recorded now', self.run_('review')[1])
+        self.assertIn('Nothing is waiting', self.run_('wait', '--drop', '1', '2', '3')[1])
+
     def test_keep_entry(self):
         self.closed()
         with open(self.entry) as f:
@@ -300,13 +324,13 @@ class Case(unittest.TestCase):
         self.assertEqual(self.hook('stop'), '')
         with open(self.entry) as f:
             self.assertIn('a.py:4-6`', f.read())
-        for name in ('b.py', 'readme.md', 'test_b.py'):
+        for name in ('b.py', 'readme.md', 'test_b.py', 'small.py'):
             with open(os.path.join(self.root, name), 'w') as f:
-                f.write('x = 1\n')
+                f.write('x = 1\n' * (1 if name == 'small.py' else 20))
             self.hook('touch', os.path.join(self.root, name))
         self.hook('touch', self.entry)
         out = self.hook('stop')
-        self.assertIn('b.py.', out); self.assertNotIn('readme', out); self.assertNotIn('test_b', out); self.assertNotIn('pay.md', out)
+        self.assertIn('b.py.', out); self.assertNotIn('readme', out); self.assertNotIn('test_b', out); self.assertNotIn('small.py', out); self.assertNotIn('pay.md', out)
         self.hook('touch', os.path.join(self.root, 'b.py'))
         self.assertEqual(self.hook('stop'), '')
         self.assertEqual(self.run_('hook', 'stop', stdin='broken'), (0, ''))

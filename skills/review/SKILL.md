@@ -11,8 +11,8 @@ Target: $ARGUMENTS
 `logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`.
 
 **Keep it cheap.** Every step reads the whole conversation again, so few large calls cost less than many small ones. Send
-independent calls together. Read a diff once and in full, not file by file with `grep` and `sed`. Do not open a file when the diff, an
-entry or the index already answers the question. Match the effort to the change: a few local lines need steps 1, 2, 5 and 7 and a short answer.
+independent calls together, and read a diff once and in full. Do not open a file when the diff, an entry or the index answers the
+question. Match the effort to the change: a few local lines need steps 1, 2, 5 and 7 and a short answer.
 
 ## 1. Collect
 
@@ -23,11 +23,11 @@ user to check it out first. The output lists what to look at, what is known, one
 **`LARGE CHANGE`** means that only a plan was printed. Then:
 
 1. Ask the user once how far to go, with the numbers from the plan: the risky files (`--risk`, recommended), everything, or one area.
-   If they already said it, or nobody can answer, take the risky files and say so. A small change never needs this question.
+   If nobody can answer, take the risky files and say so.
 2. One part: do it here. Several parts: give each to its own subagent, so that no context has to carry the whole change. The brief: this
    file's path, the repository, the `--part N` command (with `--risk` if chosen), "steps 2 to 6 for this part only, change no files, and
-   return at most 30 lines: findings with `file:line`, changed contracts (functions, columns, request fields, session keys, constants) and
-   entries to correct". No subagents available: work through the parts in order and keep only the findings of each.
+   return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys, constants) and
+   entries to correct". Without subagents, go through the parts in order.
 3. Check yourself what crosses the parts: the plan's "changed in one part and used in another" line, and each contract that one part changed
    against the others. Then steps 6 and 7 once for everything.
 
@@ -62,14 +62,21 @@ project's own tests for the affected paths if they can run here.
 
 - "this branch changes its lines": leave the entry. It describes the default branch until this is merged. Name it in the report.
 - "re-read, then accept" (the default branch is checked out): read the new code, correct the entry if needed, `logic accept ID`.
-- New rules wait until they are on the default branch. Then record only what would be costly to guess
-  ([format](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)), with `confidence: partial (review)` unless the whole flow was traced.
+- A new rule that would be costly to guess: `logic wait "<rule>" --at <path>:<start>-<end>` on a branch, an entry with `confidence: partial (review)` on
+  the default branch ([format](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)). "waiting rules can be recorded now": do that, it is a few lines each.
 
 ## 7. Report
 
-In the user's language. First whether it can go in as it is. Then the findings, worst first, each with `file:line`, what happens and to whom, and the
-fix. Mark those that were there before this change. Then what was fixed, and what was not checked: files left out of the selection, and
-whether callers came from the index or, and why, from text search only. Leave out empty sections. Never print a password, key or token; give its place only.
+In the user's language, without empty sections. Never print a password, key or token; give its place only.
+
+1. Can it go in as it is?
+2. **Findings**, worst first: `file:line`, what happens and to whom, the fix. Mark those that were there before this change. Only what you
+   traced from cause to effect and could not disprove.
+3. **Not sure**: at most five, one line each, with what would settle it. Drop the rest, and anything that is only taste.
+4. **Try by hand**, if users can notice the change: 3 to 7 steps, each with who and where, what to do, and what should be seen. Take the main path, the
+   most likely failure, one other place that shares the code, and each neighbour that must still be closed. End with: not yet checked by a
+   person. Change that only after someone says they tried it. Tests passing or code read by you is not that.
+5. What was fixed, and what was not checked: files left out, and why callers came from text search if the index was not used.
 
 **Fix or report?** Take back your own edits that nobody asked for, and fix holes that your own edits in this conversation opened. Everything
 else is reported, not changed: older problems, other people's code, anything that needs a decision.

@@ -19,6 +19,9 @@ Never changes source code; init and accept write only inside .code-logic/.
                                text that the default branch does not have is refused. --default: the line numbers are those of
                                the default branch; --here: record this branch anyway; --moved: when a shifted text has several
                                copies, take the nearest
+  wait [RULE --at PATH:START-END | --drop N...]
+                               rules that exist only on this branch: keep one in waiting.md until its code is on the default
+                               branch; without arguments: list them, and say which can be recorded now
   closed [WORDS...]            places closed on purpose (marks listed in closed.md, entries with a `keep:` line)
   scope [REQUEST --open PATH:LINE|ID ... --files PATH ...] [--session ID]
                                what the current request may open and edit; without arguments: show it
@@ -365,6 +368,66 @@ def wanted(st, query):
     return out + [[w] for w in rest.split() if not (out and re.match('^[\u3040-\u309f]+$', w))]
 
 
+WAITING = re.compile(r'^- `(.+):(\d+)-(\d+)` on (\S+) \((\w+), (\w+)\): (.+)$')
+
+
+def waiting(st):
+    """[{line, rule, where, branch, now}] now: '' = still waiting, else why it can be looked at"""
+    path, out = os.path.join(st.dir, 'waiting.md'), []
+    if not os.path.exists(path):
+        return out
+    main = DefaultBranch(st)
+    with open(path, encoding='utf-8') as f:
+        rows = [m for m in (WAITING.match(x.rstrip()) for x in f) if m]
+    for m in rows:
+        f, a, b, branch, commit, text = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6)
+        r, now = st.repo(f), ''
+        lines, ref = main.read(f) or [], (main.ref(r) if r else None) or 'HEAD'
+        tip = (st.git(r, 'rev-parse', '-q', '--verify', 'refs/heads/' + branch) or '').strip() if r else ''
+        if any(digest(lines[i:i + b - a + 1]) == text for i in range(len(lines) - (b - a))):
+            now = 'MERGED'
+        elif not tip:
+            now = 'BRANCH IS GONE, text not on the default branch: check'
+        elif not tip.startswith(commit) and st.git(r, 'merge-base', '--is-ancestor', tip, ref) is not None:
+            now = 'BRANCH MERGED, text differs: check'
+        out.append({'line': m.group(0), 'rule': m.group(7), 'where': '%s:%d-%d' % (f, a, b), 'branch': branch, 'now': now})
+    return out
+
+
+def cmd_wait(st, args):
+    args, path = list(args), os.path.join(st.dir, 'waiting.md')
+    at, drop = take(args, '--at'), take(args, '--drop')
+    rows = waiting(st)
+    if drop:
+        if any(not n.isdigit() or not 1 <= int(n) <= len(rows) for n in drop):
+            sys.exit('There are %d waiting rules' % len(rows))
+        rows = [x for i, x in enumerate(rows, 1) if str(i) not in drop]
+    elif at:
+        m = re.match(r'^(.+):(\d+)-(\d+)$', at[0])
+        f = st.rel(m.group(1)) if m else ''
+        lines, a, b = (st.read(f) or []) if m else [], int(m.group(2)) if m else 0, int(m.group(3)) if m else 0
+        rule = ' '.join(' '.join(args).split())
+        if not rule or not 1 <= a <= b <= len(lines):
+            sys.exit('wait needs the rule in words and --at PATH:START-END')
+        if SECRET.search(rule):
+            sys.exit('ERROR: the rule seems to contain a secret. Remove the value.')
+        if not DefaultBranch(st).ref_of(f):
+            sys.exit('The default branch is checked out: record an entry instead.')
+        r = st.repo(f)
+        branch = (st.git(r, 'branch', '--show-current') or '').strip() or 'HEAD'
+        line = '- `%s:%d-%d` on %s (%s, %s): %s' % (f, a, b, branch, (st.git(r, 'rev-parse', '--short=9', 'HEAD') or 'none').strip(), digest(lines[a - 1:b]), rule)
+        rows = [x for x in rows if x['rule'] != rule] + [{'line': line, 'rule': rule, 'where': '%s:%d-%d' % (f, a, b), 'branch': branch, 'now': ''}]
+    if drop or at:
+        write(path, '# Waiting for the merge\n\nRules that exist only on a branch. Written by `logic.py wait`.\n\n' + ''.join(x['line'] + '\n' for x in rows))
+    for i, x in enumerate(rows, 1):
+        print('%d. %s  (%s, %s) [%s]' % (i, x['rule'], x['where'], x['branch'], x['now'] or 'waiting'))
+    if not rows:
+        print('Nothing is waiting.')
+    elif any(x['now'] for x in rows):
+        print('For those not marked [waiting]: read the code on the default branch, record the rule as an entry, then wait --drop N.')
+    return 0
+
+
 def cmd_find(st, args):
     words = wanted(st, ' '.join(args))
     rows = []
@@ -382,7 +445,10 @@ def cmd_find(st, args):
     notes = [n for n in st.notes if all(any(w in plain(n[2]) for w in g) for g in words)][:8]
     for name, n, line in notes:
         print('note %s:%d  %s' % (name, n, line.strip()[:220]))
-    if not rows and not notes:
+    soon = [x for x in waiting(st) if all(any(w in plain(x['rule']) for w in g) for g in words)][:5]
+    for x in soon:
+        print('only on branch %s: %s (%s)' % (x['branch'], x['rule'], x['where']))
+    if not rows and not notes and not soon:
         print('Nothing recorded for these words. That does not mean the logic does not exist: research the code.')
         if st.entries:
             print('Entries are written like this: "%s". Try again with words in that language; if the rule turns up, add the pair to terms.md.' % st.entries[0]['title'])
@@ -1012,6 +1078,9 @@ def cmd_review(st, args):
         print('learn again from the default branch: show %s --default, correct, accept ... --default' % ' '.join(old))
     if rules:
         print('what is known about this code: show ' + ' '.join(i for i in rules if i not in old) if len(old) < len(rules) else 'every known rule here is out of date')
+    ready = [x for x in waiting(st) if x['now']]
+    if ready:
+        print('%d waiting rules can be recorded now: run `wait`' % len(ready))
     if chosen:
         path, n, size = write_diff(st, chosen, session, '-part' + number if number else '')
         print('diff: %s (%d lines, %d KB)' % (path, n, size // 1024 + 1))
@@ -1096,6 +1165,14 @@ def hook_before(data):
         ask('%s\n%s' % (st.question, '\n'.join('- ' + tell(p) for p in rows[:10])) + ('\n(+%d)' % (len(rows) - 10) if len(rows) > 10 else ''))
 
 
+def edited(st, path):
+    """How many lines differ from the last commit: a small edit is not worth a reminder"""
+    repo = st.repo(path)
+    old = (st.git(repo, 'show', 'HEAD:./' + os.path.relpath(path, repo)) or '') if repo else ''
+    was = set(x.strip() for x in old.split('\n'))
+    return sum(1 for x in st.read(path) or [] if x.strip() and x.strip() not in was)
+
+
 def hook_stop(data):
     """Stop: one summary for all files edited since the last one. Silent when nothing needs attention."""
     queue, memo = session_file(data, 'touched'), session_file(data, 'json')
@@ -1141,7 +1218,7 @@ def hook_stop(data):
         cited = set(s[0] for e in st.entries for s in e['src'])
         for f in sorted(files - cited):
             name = d + '|' + f
-            if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.ref_of(f):
+            if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.ref_of(f) and edited(st, f) >= 15:
                 fresh.append((name, f))
     told['entries'] += [x[0] for x in stale + ahead]
     told['files'] += [x[0] for x in fresh]
@@ -1176,7 +1253,7 @@ def cmd_hook(args):
 
 def main():
     cmds = {'list': cmd_list, 'find': cmd_find, 'show': cmd_show, 'file': cmd_file, 'check': cmd_check, 'diff': cmd_diff, 'accept': cmd_accept,
-            'closed': cmd_closed, 'scope': cmd_scope, 'review': cmd_review}
+            'wait': cmd_wait, 'closed': cmd_closed, 'scope': cmd_scope, 'review': cmd_review}
     name, args = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
     if name == 'hook':
         return cmd_hook(args)

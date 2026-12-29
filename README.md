@@ -20,6 +20,9 @@ You do not call that one yourself.
 `review` looks at your uncommitted changes. If there are none, it looks at the commits of the current branch. It starts from what was already
 learned and from the code index, so that it does not research the same things twice. For a large change it shows a plan first and asks
 how far to go. The parts are then reviewed separately, which costs less than one very long session.
+
+The report separates confirmed findings from doubts, and ends with a short list of steps to try by hand. Until somebody has tried them, the
+change is reported as not yet checked by a person.
 `/code-mate:review deep` also runs Claude Code's built-in `security-review` and `code-review`. That is more thorough and costs much more.
 
 ## Install
@@ -67,6 +70,9 @@ other code changes the behaviour.
 
 Entries describe the default branch, such as `main`. A feature branch does not change them before it is merged. When the default branch has moved
 on, `ask` and `review` learn the entries they need again from there, without switching your branch.
+
+After a larger change, Claude also records what it did not expect to find in the code. Rules that exist only on your branch wait in
+`waiting.md` until the branch is merged.
 
 Entries written by `learn` were traced from end to end. Entries that come from a single question or change are marked
 `confidence: partial` and rank lower until `learn` completes them.

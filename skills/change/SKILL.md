@@ -19,6 +19,7 @@ skip the rest.
    - the request names it: in scope
    - same mark, same function or same link, but another feature, page or user type: **stays closed**
    - unclear: ask the user, with the list. One question for all of them. Do not open it meanwhile.
+   For a bug, first find the line that causes it and check that it explains every symptom. A fix that does not help is taken back, not built upon.
 3. **List who shares the code** you are about to change: with the index first (`query_graph` or `trace_path`), then `git grep` for
    settings, templates, styles and scripts, and `logic file <path>:<line>` for recorded rules the edit would break. Stored data or a request
    format: find every other reader and writer. If a rule would break and that was not the request, ask before editing ([research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md)).
@@ -32,6 +33,10 @@ skip the rest.
    List only places the request names. Never widen the scope to get past a question: a refusal means it stays closed.
 6. **Edit**, with the edit tools rather than `sed` or scripts, so that the guard sees each change.
 7. **Review.** When the work is finished, follow the `code-mate:review` skill once for the whole change.
+8. **Keep what surprised you.** Only where the code turned out different from what you first assumed, and the next person would assume
+   the same. Usually that is nothing or one rule. You have read the code already, so do no new research.
+   - The rule is on the default branch: extend or add an entry with `confidence: partial (change)`, cite lines you did not change, `logic accept ID`.
+   - The rule is new on this branch: `logic wait "<rule>" --at <path>:<start>-<end>`. It is recorded after the merge.
 
 **Report**, in the user's language and in this order: what was changed (`file:line`); what looks related and was left closed; what shared code was touched
 and why the others are unaffected; what was not checked. If the user says that something is closed on purpose and the code
