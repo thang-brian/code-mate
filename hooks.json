@@ -12,6 +12,16 @@
         ]
       },
       {
+        "matcher": "read_file|view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null 2>&1 && python3 scripts/logic.py hook read || printf '{}'",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
         "hooks": [
           {

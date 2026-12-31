@@ -699,6 +699,64 @@ class Case(unittest.TestCase):
         self.assertNotIn('getting long', json.loads(out2).get('reason', ''))
         self.run_('handoff', '--clear')
 
+    def test_secret_guard_redaction_and_dummy_filter(self):
+        d = self.make()
+        cfg = os.path.join(d, 'config.py')
+        with open(cfg, 'w') as f:
+            f.write('API_KEY = "your_api_key_here"\nPASSWORD = "dummy_12345678"\nREAL_ENV = os.environ.get("API_KEY")\n')
+        env_ex = os.path.join(d, '.env.example')
+        with open(env_ex, 'w') as f:
+            f.write('API_KEY=your_api_key_here\n')
+        env_real = os.path.join(d, '.env')
+        with open(env_real, 'w') as f:
+            f.write('DB_PASSWORD=SuperSecretProd999!\n')
+
+        # Clean dummy/env file + .env.example should be silent on read
+        self.assertEqual(json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'read_file', 'args': {'Path': cfg}}}))[1]), {})
+        self.assertEqual(json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'read_file', 'args': {'Path': env_ex}}}))[1]), {})
+
+        # Real .env must prompt for permission
+        res_env = json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'read_file', 'args': {'Path': env_real}}}))[1])
+        self.assertEqual(res_env['decision'], 'force_ask')
+        self.assertIn('.env', res_env['reason'])
+        self.assertNotIn('SuperSecretProd999!', res_env['reason'])
+
+        # Real secret in code triggers redacted ask on both Antigravity and Claude Code
+        raw_secret = 'AKIAIOSFODNN7REALKEY'
+        raw_pw = '9f8e7d6c5b4a3210fedcba'
+        with open(cfg, 'a') as f:
+            f.write('AWS = "%s"\npassword = "%s"\n' % (raw_secret, raw_pw))
+        res_agy = json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'read_file', 'args': {'Path': cfg}}}))[1])
+        self.assertEqual(res_agy['decision'], 'force_ask')
+        self.assertIn('<REDACTED:len=20>', res_agy['reason'])
+        self.assertIn('<REDACTED:len=22>', res_agy['reason'])
+        self.assertNotIn(raw_secret, res_agy['reason'])
+        self.assertNotIn(raw_pw, res_agy['reason'])
+
+        res_claude = json.loads(self.run_('hook', 'read', stdin=json.dumps({'session_id': 's1', 'tool_name': 'Read', 'tool_input': {'file_path': cfg}}))[1])
+        self.assertEqual(res_claude['hookSpecificOutput']['permissionDecision'], 'ask')
+        self.assertNotIn(raw_secret, res_claude['hookSpecificOutput']['permissionDecisionReason'])
+
+        # hook_before catches new hardcoded secrets even in a brand new file
+        new_file = os.path.join(d, 'new_secret.py')
+        res_write = json.loads(self.run_('hook', 'before', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'write_file', 'args': {'Path': new_file, 'Content': 'api_key = "%s"\n' % raw_pw}}}))[1])
+        self.assertEqual(res_write['decision'], 'force_ask')
+        self.assertIn('<REDACTED:len=22>', res_write['reason'])
+        self.assertNotIn(raw_pw, res_write['reason'])
+
+        # logic.py secrets skips .env with notice, ignores tests/, redacts hits, exits 1
+        tfile = os.path.join(d, 'tests', 'test_fake.py')
+        os.makedirs(os.path.dirname(tfile))
+        with open(tfile, 'w') as f:
+            f.write('AWS = "%s"\n' % raw_secret)
+        code, out = self.run_('secrets', d)
+        self.assertEqual(code, 1)
+        self.assertIn('skipped sensitive file', out)
+        self.assertIn('<REDACTED:len=20>', out)
+        self.assertNotIn(raw_secret, out)
+        self.assertNotIn(raw_pw, out)
+        self.assertNotIn('test_fake.py', out)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-31
+
+### Added
+- Redacted Local Secret Guard in `scripts/logic.py` (`secret_match`, `redact_line`, `hook_read`, `cmd_secrets`, and `test_secret_guard_redaction_and_dummy_filter`):
+  - Filters out common dummy/placeholder values (`dummy`, `example`, `your_...`, `12345678`, etc.) and environment variable lookups (`getenv`, `os.environ`, `process.env`, `$_ENV`, `${VAR}`) to minimize false positives.
+  - Redacts real hardcoded secrets as `<REDACTED:len=N>` across `review`, `show`, `secrets`, and `PreToolUse` hooks so raw secret values never reach the model.
+  - Wired `hook read` into `hooks.json` (`read_file|view_file`) and `hooks/hooks.json` (`Read`) to prompt for user permission before reading `.env`/key files or files containing hardcoded secrets.
+  - Updated `hook_before` to catch newly written hardcoded secrets even in new files or repositories without `.code-logic/`.
+  - Added `logic.py secrets [PATH...] [--all]` CLI command (skips `.env`/key files with an explicit notice unless `--include-env` is passed).
+
 ## [0.14.1] - 2026-12-31
 
 ### Changed

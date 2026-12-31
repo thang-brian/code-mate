@@ -36,6 +36,7 @@ Never changes source code; init and accept write only inside .code-logic/.
                                to a temporary file. A large change gives a plan in parts first: then --part N for one
   handoff [--note TEXT | --clear]
                                read, append a note to, or clear the auto-saved session handoff for this repo/branch (stored in /tmp)
+  secrets [PATH...] [--all]    scan files locally for hardcoded secrets (dummy/env values filtered, raw values redacted as <REDACTED:len=N>)
                                of them, --risk to keep only the risky files, --all for everything at once
 
 A text that only shifted to other lines is found again and its line numbers are corrected by
@@ -51,8 +52,42 @@ PARTIAL = re.compile(r'^\s*confidence:\s*partial\b', re.I)
 CODE = re.compile(r'\.(php|phtml|py|rb|js|jsx|ts|tsx|mjs|cjs|vue|svelte|go|rs|java|kt|kts|scala|cs|c|cc|cpp|h|hpp|m|swift|dart|ex|exs|pl|lua|sql|sh)$', re.I)
 NOT_LOGIC = re.compile(r'(^|/)(tests?|specs?|__tests__|vendor|node_modules|dist|build)/|\.min\.js$|[._-](test|spec)\.\w+$|(^|/)test_[^/]*$', re.I)
 HEAD = re.compile(r'^### ([A-Z][A-Z0-9]*-\d+) · (.+)$')
-SECRET = re.compile(r'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{30,}|xox[abprs]-[A-Za-z0-9-]{20,}')
-ASSIGNED = re.compile(r'''(passw(or)?d|secret|api_?key|access_?key|auth_?token|private_?key)\w*['"\]]*\s*(=>|[:=,])\s*['"][^'"\s$<>{}]{8,}['"]''', re.I)
+SECRET = re.compile(r'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{30,}|xox[abprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}')
+ASSIGNED = re.compile(r'''(passw(?:or)?d|secret|api_?key|access_?key|auth_?token|private_?key)\w*['"\]]*\s*(?:=>|[:=,])\s*(['"])([^'"\s$<>{}]{8,})\2''', re.I)
+ENV_ASSIGNED = re.compile(r'^\s*(?:export\s+)?([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|API_KEY|ACCESS_KEY|AUTH_TOKEN|PRIVATE_KEY|DB_PASS)[A-Z0-9_]*)\s*=\s*([^\s#\'"]{8,})')
+DUMMY_VAL = re.compile(r'(dummy|example|sample|placeholder|changeme|your[_-]|fake|mock|replace[_-]?me|insert[_-]|todo|test[_-]?key|localhost|12345678|password|secret|\*{4,}|x{4,})', re.I)
+ENV_REF = re.compile(r'\b(getenv|os\.environ|process\.env|ENV\[|\$_ENV|\$_SERVER|config\(|env\()|\$\{[A-Za-z_]|\$[A-Z_]{2,}')
+SENSITIVE_FILE = re.compile(r'(^|/)\.env(\.[^/]+)?$|(^|/)(id_rsa|id_ed25519|credentials\.json|secrets\.json)$|\.(pem|key|p12|pfx)$', re.I)
+SAFE_ENV = re.compile(r'\.(example|sample|template|dist)$', re.I)
+NOT_SECRET_FILE = re.compile(r'(^|/)(tests?|specs?|__tests__|fixtures?|mocks?|vendor|node_modules|\.git|\.code-logic|dist|build)/|[._-](test|spec|example|sample)\.\w+$|(^|/)test_[^/]*$|\.(md|txt|rst|lock|svg|png|jpg|jpeg|gif|ico|map|min\.js|min\.css)$', re.I)
+
+
+def is_dummy(val):
+    return not val or len(val) < 8 or bool(DUMMY_VAL.search(val)) or len(set(val)) <= 2 or val.startswith(('http://', 'https://'))
+
+
+def secret_match(line):
+    for m in SECRET.finditer(line):
+        if not DUMMY_VAL.search(m.group(0)):
+            return True
+    if ENV_REF.search(line):
+        return False
+    m = ASSIGNED.search(line)
+    if m and not is_dummy(m.group(3)):
+        return True
+    m = ENV_ASSIGNED.search(line)
+    if m and not is_dummy(m.group(2)):
+        return True
+    return False
+
+
+def redact_line(line):
+    out = SECRET.sub(lambda m: m.group(0) if DUMMY_VAL.search(m.group(0)) else '<REDACTED:len=%d>' % len(m.group(0)), line)
+    if ENV_REF.search(out):
+        return out
+    out = ASSIGNED.sub(lambda m: m.group(0) if is_dummy(m.group(3)) else m.group(0)[:m.start(3) - m.start(0)] + '<REDACTED:len=%d>' % len(m.group(3)) + m.group(2), out)
+    out = ENV_ASSIGNED.sub(lambda m: m.group(0) if is_dummy(m.group(2)) else m.group(0)[:m.start(2) - m.start(0)] + '<REDACTED:len=%d>' % len(m.group(2)), out)
+    return out
 INPUT = r'\$_(GET|POST|REQUEST|COOKIE|FILES)\b|\bInput::|\bCookie::get|\$request\b|\$this->request|php://input|\breq(uest)?\.(body|query|params|cookies|form|args|GET|POST|COOKIES|headers|json|values)\b|\bparams\[|\bcookies\[|document\.cookie|localStorage|location\.(search|hash)'
 VALUE = r'(\$\w|\+\s*\w|\{\w|\w\s*\+|%s|f["\'])'
 LEADS = [(name, re.compile(rx, re.I)) for name, rx in (
@@ -684,7 +719,7 @@ def cmd_show(st, args):
             print('\n%s on %s [%s]%s' % (s[0], ref, code, '' if lines else ' not there'))
             for n in range(max(1, a - 8), min(len(lines), a + min(s[2] - s[1], 80) + 8) + 1) if lines and code not in ('OK', 'MOVED') else ():
                 y = lines[n - 1]
-                print('%5d  %s' % (n, '(line hidden: possible secret)' if SECRET.search(y) or ASSIGNED.search(y) else y[:300]))
+                print('%5d  %s' % (n, redact_line(y)[:300] if secret_match(y) else y[:300]))
         print()
     return 0
 
@@ -1333,7 +1368,7 @@ def print_diff(st, files, session, name):
     for y in ''.join(text).split('\n'):
         if y.startswith(('index ', 'old mode', 'new mode')) or re.match(r'--- (a/|/dev/null)', y):
             continue
-        lines.append('%s(line hidden: possible secret)' % y[:1] if SECRET.search(y) or ASSIGNED.search(y) else y if len(y) <= 400 else y[:400] + ' ... (cut)')
+        lines.append(redact_line(y)[:400] if secret_match(y) else y if len(y) <= 400 else y[:400] + ' ... (cut)')
     for x in files:
         if x['gone']:
             lines.append('deleted: %s (%d lines; read with git show %s:./%s)' % (x['path'], x['gone'], x['base'][:12], x['file']))
@@ -1624,17 +1659,10 @@ def hook_before(data):
         ask('%s\n%s\n%s\n(%d)' % (st.question, ' '.join(rest), '\n'.join('- ' + tell(p) for p in places), len(places)), agy=agy)
         return
     path = hook_path(t)
-    d = find_store(os.path.dirname(path)) if path and os.path.isabs(path) else None
-    if not d or not os.path.isfile(path) or not os.path.isdir(os.path.join(d, 'entries')):
-        silent()
-        return
-    st = Store(d)
-    rel = st.rel(path)
-    if not st.marks and not any(e['keep'] and any(s[0] == rel for s in e['src']) for e in st.entries):
-        silent()
-        return
-    with open(path, encoding='utf-8', errors='replace') as f:
-        before = f.read()
+    before = ''
+    if path and os.path.isfile(path):
+        with open(path, encoding='utf-8', errors='replace') as f:
+            before = f.read()
     after = before
     if 'content' in t:
         after = t['content']
@@ -1651,6 +1679,22 @@ def hook_before(data):
     for x in t.get('ReplacementChunks') or ([t] if 'TargetContent' in t else []):
         if x.get('TargetContent'):
             after = after.replace(x['TargetContent'], x.get('ReplacementContent', ''), -1 if x.get('AllowMultiple') else 1)
+    if path and not NOT_SECRET_FILE.search(path):
+        was = set(before.splitlines())
+        hits = [(i + 1, redact_line(ln).strip()[:120]) for i, ln in enumerate(after.splitlines()) if ln not in was and secret_match(ln)]
+        if hits:
+            ask('code-mate: edit would write a possible hardcoded secret to %s (values redacted — use env/secret manager instead):\n%s'
+                % (os.path.basename(path), '\n'.join('- line %d: %s' % h for h in hits[:5])), agy=agy)
+            return
+    d = find_store(os.path.dirname(path)) if path and os.path.isabs(path) else None
+    if not d or not os.path.isfile(path) or not os.path.isdir(os.path.join(d, 'entries')):
+        silent()
+        return
+    st = Store(d)
+    rel = st.rel(path)
+    if not st.marks and not any(e['keep'] and any(s[0] == rel for s in e['src']) for e in st.entries):
+        silent()
+        return
     sc = load_scope(st, hook_session(data))
     rows = [p for p in opened(st, rel, before, after) if not allowed(sc, p)]
     if rows:
@@ -1880,11 +1924,94 @@ def hook_search(data):
               % (load, hint)}}, ensure_ascii=False))
 
 
+def hook_read(data):
+    """PreToolUse: ask permission before reading .env/key files or files with hardcoded secrets (values redacted)."""
+    _, t = hook_tool(data)
+    agy = is_agy(data)
+    silent = lambda: print('{}') if agy else None
+    path = hook_path(t)
+    if not path or not os.path.isfile(path) or os.path.getsize(path) > 512 * 1024:
+        silent()
+        return
+    if SENSITIVE_FILE.search(path) and not SAFE_ENV.search(path):
+        ask('code-mate: %s is a sensitive env/key file that may contain live secrets. Grant permission to let the agent read it?' % os.path.basename(path), agy=agy)
+        return
+    if NOT_SECRET_FILE.search(path):
+        silent()
+        return
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            lines = f.read().splitlines()
+    except OSError:
+        silent()
+        return
+    start = int(t.get('StartLine') or t.get('offset') or 1)
+    end = int(t.get('EndLine') or (start + int(t['limit']) - 1 if t.get('limit') else len(lines)))
+    hits = [(i, redact_line(lines[i - 1]).strip()[:120]) for i in range(max(1, start), min(len(lines), end) + 1) if secret_match(lines[i - 1])]
+    if hits:
+        ask('code-mate: possible hardcoded secret in %s (values redacted before reaching the agent — inspect and move to env/secret manager):\n%s'
+            % (os.path.basename(path), '\n'.join('- line %d: %s' % h for h in hits[:5])), agy=agy)
+    else:
+        silent()
+
+
+def cmd_secrets(root, args):
+    show_all = '--all' in args
+    include_env = '--include-env' in args
+    targets = [os.path.abspath(os.path.expanduser(a)) for a in args if a not in ('--all', '--include-env')] or [os.path.abspath(root)]
+    skip_dirs = {'.git', 'vendor', 'node_modules', '.code-logic', 'dist', 'build', '__pycache__'}
+    high, low, skipped_env = [], [], []
+
+    def scan_file(fpath, base):
+        rel = os.path.relpath(fpath, base) if os.path.isdir(base) else os.path.basename(fpath)
+        if SENSITIVE_FILE.search(fpath) and not SAFE_ENV.search(fpath) and not include_env:
+            skipped_env.append(rel)
+            return
+        is_low = bool(NOT_SECRET_FILE.search(fpath))
+        if is_low and not show_all:
+            return
+        try:
+            if os.path.getsize(fpath) > 512 * 1024:
+                return
+            with open(fpath, 'rb') as bf:
+                chunk = bf.read(1024)
+                if b'\x00' in chunk:
+                    return
+            with open(fpath, encoding='utf-8', errors='replace') as f:
+                for i, line in enumerate(f, 1):
+                    if secret_match(line):
+                        (low if is_low else high).append('%s:%d  %s' % (rel, i, redact_line(line).strip()[:120]))
+        except OSError:
+            pass
+
+    for t in targets:
+        if os.path.isfile(t):
+            scan_file(t, os.path.dirname(t))
+        elif os.path.isdir(t):
+            for dp, dn, fn in os.walk(t):
+                dn[:] = sorted(d for d in dn if d not in skip_dirs)
+                for name in sorted(fn):
+                    scan_file(os.path.join(dp, name), t)
+    for rel in skipped_env:
+        print('skipped sensitive file (requires explicit user permission to inspect): %s' % rel)
+    for row in high:
+        print(row)
+    if show_all and low:
+        print('--- low confidence (tests/examples) ---')
+        for row in low:
+            print(row)
+    if high:
+        print('Found %d high-confidence possible secrets (values redacted). Inspect and move to env/secret manager.' % len(high))
+        return 1
+    print('No hardcoded secrets found.')
+    return 0
+
+
 def cmd_hook(args):
     """Called by hooks.json. Never fails; the only thing it refuses is the first search made without the index."""
     try:
         data = json.load(sys.stdin)
-        {'stop': hook_stop, 'before': hook_before, 'search': hook_search}.get(args[0] if args else '', hook_touch)(data)
+        {'stop': hook_stop, 'before': hook_before, 'search': hook_search, 'read': hook_read}.get(args[0] if args else '', hook_touch)(data)
     except Exception:
         pass
     return 0
@@ -1900,6 +2027,8 @@ def main():
         return cmd_init(args)
     if name == 'handoff':
         return cmd_handoff(os.getcwd(), args)
+    if name == 'secrets':
+        return cmd_secrets(os.getcwd(), args)
     if name not in cmds or (name in ('find', 'show', 'file', 'accept') and not args):
         print(__doc__)
         return 2

@@ -1,7 +1,7 @@
 # Code Mate
 
 [![Tests](https://github.com/thang-brian/code-mate/actions/workflows/test.yml/badge.svg)](https://github.com/thang-brian/code-mate/actions/workflows/test.yml)
-![Version](https://img.shields.io/badge/version-0.14.1-blue)
+![Version](https://img.shields.io/badge/version-0.15.0-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity-informational)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -152,7 +152,8 @@ question: Open something that is closed on purpose?
 
 Every `review` checks the changed code for prices or permissions taken from the browser, missing permission checks, unsafe file
 paths, queries, commands and output, removed checks, and secrets in code. The script points at suspicious lines. Claude reads
-the code before it calls something a problem. Lines that look like a secret are reported by position only.
+the code before it calls something a problem. Lines that look like a secret are redacted as `<REDACTED:len=N>` before reaching
+the model, and `PreToolUse` hooks ask permission before reading `.env`/key files or reading/writing files with hardcoded secrets.
 
 ## Token use
 
@@ -190,6 +191,7 @@ python3 scripts/logic.py review --base origin/main   # exit code 1 if a closed p
 python3 scripts/logic.py check                       # which entries no longer match the code
 python3 scripts/logic.py health                      # summary of entry states, partial/unverified counts, and waiting rules
 python3 scripts/logic.py handoff                     # read or note the auto-saved branch handoff for a fresh chat
+python3 scripts/logic.py secrets                     # scan locally for hardcoded secrets (values redacted, dummy filtered)
 python3 scripts/logic.py                             # all commands
 ```
 
