@@ -542,6 +542,73 @@ class Case(unittest.TestCase):
             f.write('\n### PAY-02 · x\n- AKIA' + 'A' * 16 + '\n- `a.py:1-1`\n')
         self.assertIn('secret', self.run_('accept', 'PAY-02')[1])
 
+    def test_antigravity_closed_places(self):
+        d = self.closed()
+        first, second = '<?php if (false): // [OFF-1] export button ?>', '<?php if (false): // [OFF-1] import button ?>'
+        conv = 'agy-conv-' + os.path.basename(self.root)
+
+        def agy_before(tool_name, **args):
+            ev = {'conversationId': conv, 'hookEventName': 'PreToolUse', 'cwd': d, 'toolCall': {'name': tool_name, 'args': args}}
+            code, out = self.run_('hook', 'before', stdin=json.dumps(ev), cwd='/')
+            self.assertEqual(code, 0)
+            return json.loads(out)
+
+        self.assertEqual(agy_before('edit_file', Path=self.page, Target='<p>x</p>', Replacement='<p>y</p>'), {})
+        res = agy_before('edit_file', Path=self.page, Target=first, Replacement='<?php if (true): ?>')
+        self.assertEqual(res['decision'], 'force_ask')
+        self.assertIn('export', res['reason'])
+        res_edits = agy_before('edit_file', Path=self.page, Edits=[{'Target': second, 'Replacement': '<?php if (true): ?>'}])
+        self.assertEqual(res_edits['decision'], 'force_ask')
+        self.assertIn('import', res_edits['reason'])
+        res_write = agy_before('write_file', Path=self.page, Content='<p>rewritten</p>\n')
+        self.assertEqual(res_write['decision'], 'force_ask')
+        cmd = 'python3 %s scope "Reopen export" --open views/page.php:1' % SCRIPT
+        res_scope = agy_before('run_command', CommandLine=cmd)
+        self.assertEqual(res_scope['decision'], 'force_ask')
+        self.assertIn('page.php:1', res_scope['reason'])
+        self.assertEqual(self.run_('scope', 'Reopen export', '--open', 'views/page.php:1', '--files', 'views', '--session', conv)[0], 0)
+        self.assertEqual(agy_before('edit_file', Path=self.page, Target=first, Replacement='<?php if (true): ?>'), {})
+
+    def test_antigravity_stop_and_touch(self):
+        self.make()
+        conv = 'agy-stop-' + os.path.basename(self.root)
+
+        def agy_hook(name, tool_name='', args=None, **more):
+            ev = dict({'conversationId': conv, 'hookEventName': 'Stop' if name == 'stop' else 'PostToolUse'}, **more)
+            if tool_name:
+                ev['toolCall'] = {'name': tool_name, 'args': args or {}}
+            code, out = self.run_('hook', name, stdin=json.dumps(ev), cwd='/')
+            self.assertEqual(code, 0)
+            return json.loads(out)
+
+        self.assertEqual(agy_hook('stop', terminationReason='NO_TOOL_CALL', fullyIdle=True, continuationActive=False), {})
+        self.write('import x\ndef limit():\n    n = 7\n    return n\nend = 1\n')
+        self.assertEqual(agy_hook('touch', 'edit_file', {'Path': self.src}), {})
+        self.assertEqual(agy_hook('stop', terminationReason='NO_TOOL_CALL', fullyIdle=True, continuationActive=True), {})
+        self.assertEqual(agy_hook('stop', terminationReason='NO_TOOL_CALL', fullyIdle=False, continuationActive=False), {})
+        self.assertEqual(agy_hook('stop', terminationReason='USER_CANCELED', fullyIdle=True, continuationActive=False), {})
+        res = agy_hook('stop', terminationReason='NO_TOOL_CALL', fullyIdle=True, continuationActive=False)
+        self.assertEqual(res['decision'], 'continue')
+        self.assertIn('PAY-01', res['reason'])
+
+    def test_antigravity_search_guard(self):
+        def call(conv, tool, **args):
+            ev = {'conversationId': conv + os.path.basename(self.root), 'hookEventName': 'PreToolUse', 'toolCall': {'name': tool, 'args': args}}
+            code, out = self.run_('hook', 'search', stdin=json.dumps(ev))
+            self.assertEqual(code, 0)
+            return json.loads(out)
+
+        res = call('ag1', 'run_command', CommandLine='cd /x && git grep -n "buy_count" -- app | head')
+        self.assertEqual(res['decision'], 'deny')
+        self.assertIn('mcp_codebase-memory-mcp_*', res['reason'])
+        self.assertIn('buy_count', res['reason'])
+        self.assertEqual(call('ag1', 'run_command', CommandLine='git grep -n buy_count -- app'), {})
+        res_grep = call('ag2', 'grep_search', Query='buy_count', SearchPath=self.root)
+        self.assertEqual(res_grep['decision'], 'deny')
+        self.assertEqual(call('ag3', 'grep_search', Query='x', SearchPath=self.root, Includes=['*.md']), {})
+        self.assertEqual(call('ag4', 'mcp_codebase-memory-mcp_search_graph', project='p'), {})
+        self.assertEqual(call('ag4', 'grep_search', Query='x', SearchPath=self.root), {})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -8,7 +8,7 @@ argument-hint: "[empty = current changes, or a branch, file or deep]"
 
 Target: $ARGUMENTS
 
-`logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`.
+`logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"` (or `scripts/logic.py` two levels above this `SKILL.md` when `${CLAUDE_PLUGIN_ROOT}` is not set).
 
 **Keep it cheap.** Every call reads the whole conversation again, so few large calls cost less than many small ones. Send
 independent calls together. Do not open a file when the diff, an entry or the index answers the question. A few local lines need
@@ -26,7 +26,7 @@ Where it goes against an earlier task or rule, that is one line in the report, n
 
 ## 1. Collect
 
-`logic review --session ${CLAUDE_SESSION_ID}` in each repository that was changed. It takes the uncommitted changes, or the commits of this
+`logic review --session ${CLAUDE_SESSION_ID}` (omit `--session ...` outside Claude Code) in each repository that was changed. It takes the uncommitted changes, or the commits of this
 branch if there are none; `--base REF` compares with something else. It reads the checked-out code: if the target is another branch, ask the
 user to check it out first. The output lists what to look at, the rules already known, one index query, and the diff. If the diff is in a file, read it once and in full.
 
@@ -51,7 +51,7 @@ default branch without switching branches. Correct the text and line numbers, th
 ## 3. Who else is affected?
 
 Send the printed `callers` query to the index with `query_graph`: one call for all changed functions. Make sure that the index is current first, and index the
-repository if it is missing or old ([research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md)). The `shared:` lines cover templates, settings and
+repository if it is missing or old ([research.md](../../references/research.md)). The `shared:` lines cover templates, settings and
 names that the index misses. Search with `git grep` only for what both cannot see: columns, request fields, session keys, built names.
 Then say for each user of the changed code whether it behaves the same.
 
@@ -60,18 +60,18 @@ Then say for each user of the changed code whether it behaves the same.
 Every changed block must answer to something the user asked for. `OPENED OUTSIDE THE SCOPE` is an error; `OPENED, no scope agreed` is a
 question for the report. Ask it of each added or changed condition, not only of each block: what is it for, and which words of the
 request need it? A condition that covers more values than the request names is a finding. If an input now gets a different result,
-check it against [behaviour.md](${CLAUDE_PLUGIN_ROOT}/references/behaviour.md): the other places that read it, and the task that
+check it against [behaviour.md](../../references/behaviour.md): the other places that read it, and the task that
 set the old result. Look also for what no mark shows: a route, API or direct link that is now reachable, a default that changed for everyone.
 
 ## 5. Security and correctness
 
-Follow [security.md](${CLAUDE_PLUGIN_ROOT}/references/security.md) for the changed code. A small diff can still carry the worst hole, so never skip
+Follow [security.md](../../references/security.md) for the changed code. A small diff can still carry the worst hole, so never skip
 this. `look:` lines are leads, not findings. Then look for wrong conditions, missing cases, and values that can be empty. Run the
 project's own tests for the affected paths if they can run here.
 
 ## 6. Clean code and style
 
-Check the added lines against [craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md) and `.code-logic/style.md`: search the index for
+Check the added lines against [craft.md](../../references/craft.md) and `.code-logic/style.md`: search the index for
 each new function, to find one that already did the job; the class it was put in; logic in a view; mixed naming or indentation; a new
 file off the language standard. These are findings, not taste. Code that was there before is not judged.
 
@@ -79,7 +79,7 @@ file off the language standard. These are findings, not taste. Code that was the
 
 - "this branch changes its lines": leave the entry. It describes the default branch until this is merged. Name it in the report.
 - "re-read, then accept" (the default branch is checked out): read the new code, correct the entry if needed, `logic accept ID`.
-- Entries you corrected or added about money, access rights or accounts: one "Independent check" ([format](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)) for all of them, at the end.
+- Entries you corrected or added about money, access rights or accounts: one "Independent check" ([format](../../references/entry-format.md)) for all of them, at the end.
 - A new rule that would be costly to guess: `logic wait "<rule>" --at <path>:<start>-<end>` on a branch, an entry with `confidence: partial (review)` on
   the default branch. `WAITING LIST`: end the report
   with the question whether to record the merged rules now, once per conversation, and record them only after a yes.

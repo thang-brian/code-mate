@@ -1,6 +1,6 @@
 # Code Mate
 
-A Claude Code plugin that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
+A plugin for Claude Code and Antigravity that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
 writes clean code that reuses what is already there, keeps changes within what you asked for, and reviews the result,
 security included.
 
@@ -42,7 +42,15 @@ Then start a new session, or run `/reload-plugins` in the current one.
 
 **claude.ai and Cowork:** zip the contents of this folder and upload the file under **Customize > Plugins**.
 
-Then run `/code-mate:learn` once in your project.
+**Antigravity**, from a local copy:
+
+```
+agy plugin install /path/to/code-mate
+```
+
+Or copy/symlink the repository into `~/.gemini/config/plugins/code-mate` (global) or `.agents/plugins/code-mate` (workspace).
+
+Then run `/code-mate:learn` (or ask the agent to learn the codebase) once in your project.
 
 ### Requirements
 
@@ -144,7 +152,7 @@ the code before it calls something a problem. Lines that look like a secret are 
   It happens once per agent: the same search run again passes, so a machine without the index is never stuck, and nothing forces the index call.
 - Where the code is on another machine than the session (claude.ai project threads), hooks see the commands but not that machine's files:
   the search guard works, the closed-place question and the end-of-turn summary do not.
-- Hooks see edits made with Claude's edit tools. Changes made through shell commands show up only in `review`.
+- Hooks see edits made with the agent's edit tools (Claude Code's `Edit`/`Write` or Antigravity's `edit_file`/`write_file`). Changes made through shell commands show up only in `review`.
 - Effects through data, CSS or names built at run time can be missed. Test the result in the running application.
 - `[VERIFIED]` means that a second agent was asked and the differences were settled. Both can still miss the same thing, and the script cannot
   tell how carefully the answers were compared.
@@ -170,6 +178,7 @@ python3 scripts/logic.py                             # all commands
 ```
 python3 -m unittest discover -s tests
 claude plugin validate .
+agy plugin validate .
 ```
 
 ## License

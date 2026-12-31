@@ -1,0 +1,11 @@
+{
+  "name": "code-mate",
+  "displayName": "Code Mate",
+  "version": "0.11.3",
+  "description": "Research any codebase through its code index, learn its business logic as entries tied to exact source lines, have a second reader check the ones about money and access, flag which entries to re-read when the code changes, write clean code that reuses what exists, keep changes within the request, and review finished code for scope, side effects and security.",
+  "suggestedPrompts": [
+    "Learn this codebase and map its main domains",
+    "How does this codebase handle [topic]?",
+    "Review my current changes for scope, side effects, and security"
+  ]
+}

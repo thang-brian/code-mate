@@ -1,8 +1,8 @@
 # Researching code through the index
 
 The index is [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp). Its tools end in
-`codebase-memory-mcp__<tool>`; the prefix depends on the session (`mcp__codebase-memory-mcp__...`,
-`mcp__remote-devices__codebase-memory-mcp__...`). If they are not visible, look for deferred tools before
+`codebase-memory-mcp__<tool>` (Claude Code) or `codebase-memory-mcp_<tool>` (Antigravity); the prefix depends on the session (`mcp__codebase-memory-mcp__...`,
+`mcp_codebase-memory-mcp_...`, `mcp__remote-devices__codebase-memory-mcp__...`). If they are not visible, look for deferred tools before
 deciding they are missing.
 
 ## Order

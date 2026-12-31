@@ -35,5 +35,5 @@ One row for each value that can behave differently (missing, empty, text, negati
 ## 4. Afterwards
 
 - Expected results in tests and test steps come from the request or an existing rule. Never read them off the new code.
-- Record the rule the request or the user set ([entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)), or `logic wait` on a
+- Record the rule the request or the user set ([entry-format.md](./entry-format.md)), or `logic wait` on a
   branch, so that the next change finds it.

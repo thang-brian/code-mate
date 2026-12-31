@@ -8,8 +8,8 @@ user-invocable: false
 
 Request: $ARGUMENTS
 
-`logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`.
-Before writing code, read [craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md) once.
+`logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"` (or `scripts/logic.py` two levels above this `SKILL.md` when `${CLAUDE_PLUGIN_ROOT}` is not set).
+Before writing code, read [craft.md](../../references/craft.md) once.
 
 **First rule: do what the request says, and nothing beyond it.** A clear request is carried out as written, without stopping to argue
 whether it is right: whoever wrote it answers for that. If it goes against an earlier task or rule, still do it and say so in one
@@ -35,11 +35,11 @@ gets back: a status code, redirect, rejection, default value or indexing rule.
    - unclear: ask the user, with the list. One question for all of them. Do not open it meanwhile.
    For a bug, first find the line that causes it and check that it explains every symptom. A fix that does not help is taken back, not built upon.
    **Does an input that gets a result today get a different one?** Then follow
-   [behaviour.md](${CLAUDE_PLUGIN_ROOT}/references/behaviour.md) before editing. Otherwise skip it.
+   [behaviour.md](../../references/behaviour.md) before editing. Otherwise skip it.
 3. **List who shares the code** you are about to change: with the index first (`query_graph` or `trace_path`), then `git grep` for
    settings, templates, styles and scripts, and `logic file <path>:<line>` for recorded rules the edit would break. Stored data or a request
-   format: find every other reader and writer. If a rule would break and that was not the request, ask before editing ([research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md)).
-4. **Design before editing** ([craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md)), in a few lines: what already exists and is
+   format: find every other reader and writer. If a rule would break and that was not the request, ask before editing ([research.md](../../references/research.md)).
+4. **Design before editing** ([craft.md](../../references/craft.md)), in a few lines: what already exists and is
    called (and what you searched), which class owns the new code and why, what stays in the view, and the style of each file touched.
 5. **Choose the narrowest edit.**
    - Change the requested place, not the shared function, flag or template behind it. New logic goes into its owning class and is
@@ -48,7 +48,7 @@ gets back: a status code, redirect, rejection, default value or indexing rule.
    - Never flip a global switch to open one page. Never search and replace a mark or condition across files.
    - No refactoring, renaming, formatting or fixing of other things on the way. Mention them at the end instead.
 6. **Set the scope** when something closed is to be opened. The user confirms the list once:
-   `logic scope "<request>" --open <path:line> ... --files <path> ... --session ${CLAUDE_SESSION_ID}`
+   `logic scope "<request>" --open <path:line> ... --files <path> ... --session ${CLAUDE_SESSION_ID}` (omit `--session ...` outside Claude Code)
    List only places the request names. Never widen the scope to get past a question: a refusal means it stays closed.
 7. **Edit**, with the edit tools rather than `sed` or scripts, so that the guard sees each change.
 8. **Review.** When the work is finished, follow the `code-mate:review` skill once for the whole change.
@@ -61,4 +61,4 @@ gets back: a status code, redirect, rejection, default value or indexing rule.
 **Report**, in the user's language and in this order: what was changed (`file:line`); what existing code it reuses, and why new code
 sits where it does; what looks related and was left closed; what shared code was touched
 and why the others are unaffected; what was not checked; after behaviour.md, its table and the rows nobody has confirmed. If the user says that something is closed on purpose and the code
-does not show it, record it (`keep:` in [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)).
+does not show it, record it (`keep:` in [entry-format.md](../../references/entry-format.md)).

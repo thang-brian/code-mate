@@ -1,0 +1,55 @@
+{
+  "code-mate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|grep_search|mcp_.*codebase-memory-mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "i=$(cat); case \"$i\" in *grep*|*rg\\ *|*ag\\ *|*ack\\ *|*codebase-memory*|*grep_search*) command -v python3 >/dev/null 2>&1 && printf %s \"$i\" | python3 scripts/logic.py hook search;; *) printf '{}';; esac; true",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null 2>&1 && python3 scripts/logic.py hook before || printf '{}'",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "i=$(cat); case \"$i\" in *logic.py*scope*) command -v python3 >/dev/null 2>&1 && printf %s \"$i\" | python3 scripts/logic.py hook before;; *) printf '{}';; esac; true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null 2>&1 && python3 scripts/logic.py hook touch || printf '{}'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "command -v python3 >/dev/null 2>&1 && python3 scripts/logic.py hook stop || printf '{}'",
+            "timeout": 30
+      }
+    ]
+  }
+}

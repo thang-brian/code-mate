@@ -8,9 +8,9 @@ argument-hint: "[area or repository, empty = survey first]"
 
 Scope: $ARGUMENTS
 
-Read [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md), [store.md](${CLAUDE_PLUGIN_ROOT}/references/store.md) and
-[research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md) first. `logic` below means
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`. Never change application code.
+Read [entry-format.md](../../references/entry-format.md), [store.md](../../references/store.md) and
+[research.md](../../references/research.md) first. `logic` below means
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"` (or `scripts/logic.py` two levels above this `SKILL.md` when `${CLAUDE_PLUGIN_ROOT}` is not set). Never change application code.
 
 ## 1. Store
 
@@ -31,7 +31,7 @@ with `git show origin/<default>:<path>` and use `logic accept ID --default` (ent
   Put first what is expensive to get wrong: money, access rights, personal data, irreversible actions, contracts between services.
   Then what is asked or changed often.
 
-- Write `style.md` as described in [craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md), "Conventions of a repository".
+- Write `style.md` as described in [craft.md](../../references/craft.md), "Conventions of a repository".
 
 Show the map to the user in a few lines, and start with the first domain without waiting.
 

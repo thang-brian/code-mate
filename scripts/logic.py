@@ -1410,34 +1410,66 @@ def cmd_init(args):
     return 0
 
 
+def is_agy(data):
+    return any(k in data for k in ('conversationId', 'toolCall', 'hookEventName', 'continuationActive'))
+
+
+def hook_tool(data):
+    if 'tool_name' in data or 'tool_input' in data:
+        return data.get('tool_name', ''), data.get('tool_input') or {}
+    call = data.get('toolCall') or {}
+    return call.get('name', ''), call.get('args') or {}
+
+
+def hook_path(t):
+    return t.get('file_path') or t.get('Path') or t.get('TargetFile')
+
+
+def hook_cmd(t):
+    return t.get('command') if t.get('command') is not None else t.get('CommandLine')
+
+
+def hook_session(data):
+    return data.get('session_id') or data.get('conversationId') or ''
+
+
 def session_file(data, ext):
-    return os.path.join(tempfile.gettempdir(), 'code-mate-%s.%s' % (re.sub(r'\W', '', str(data.get('session_id', '')))[:64], ext))
+    return os.path.join(tempfile.gettempdir(), 'code-mate-%s.%s' % (re.sub(r'\W', '', str(hook_session(data)))[:64], ext))
 
 
 def hook_touch(data):
     """PostToolUse: note the edited file and say nothing."""
-    path = (data.get('tool_input') or {}).get('file_path')
+    path = hook_path(hook_tool(data)[1])
     d = find_store(os.path.dirname(path)) if path and os.path.isabs(path) else None
     if d and os.path.isdir(os.path.join(d, 'entries')) and not os.path.realpath(path).startswith(os.path.realpath(d) + os.sep):
         with open(session_file(data, 'touched'), 'a', encoding='utf-8') as f:
             f.write(json.dumps([d, path]) + '\n')
+    if is_agy(data):
+        print('{}')
 
 
-def ask(reason):
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask', 'permissionDecisionReason': reason}}, ensure_ascii=False))
+def ask(reason, agy=False):
+    if agy:
+        print(json.dumps({'decision': 'force_ask', 'reason': reason}, ensure_ascii=False))
+    else:
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask', 'permissionDecisionReason': reason}}, ensure_ascii=False))
 
 
 def hook_before(data):
     """PreToolUse: ask the user before an edit opens something closed on purpose. Silent for every other edit."""
-    t = data.get('tool_input') or {}
-    if t.get('command') is not None:  # setting a scope that opens something: approve the list once
-        words = shlex.split(t['command'])
+    _, t = hook_tool(data)
+    agy = is_agy(data)
+    silent = lambda: print('{}') if agy else None
+    cmd = hook_cmd(t)
+    if cmd is not None:  # setting a scope that opens something: approve the list once
+        words = shlex.split(cmd)
         i = next(k for k, w in enumerate(words) if w.endswith('logic.py'))
         if words[i + 1] != 'scope':
+            silent()
             return
         rest = [w for w in words[i + 2:]]
         d = find_store(data.get('cwd') or os.getcwd())
-        m = re.search(r'(?:^|[;&|]\s*)cd\s+("[^"]+"|\'[^\']+\'|\S+)', t['command'])
+        m = re.search(r'(?:^|[;&|]\s*)cd\s+("[^"]+"|\'[^\']+\'|\S+)', cmd)
         if m:
             os.chdir(os.path.join(data.get('cwd') or '.', os.path.expanduser(m.group(1).strip('"\''))))
             d = find_store(os.getcwd())
@@ -1445,32 +1477,47 @@ def hook_before(data):
             os.chdir(data['cwd'])
         names = take(rest, '--open')
         if not d or not names:
+            silent()
             return
         st = Store(d)
         take(rest, '--session'), take(rest, '--files')
         places = scope_places(st, names)[0]
-        ask('%s\n%s\n%s\n(%d)' % (st.question, ' '.join(rest), '\n'.join('- ' + tell(p) for p in places), len(places)))
+        ask('%s\n%s\n%s\n(%d)' % (st.question, ' '.join(rest), '\n'.join('- ' + tell(p) for p in places), len(places)), agy=agy)
         return
-    path = t.get('file_path')
+    path = hook_path(t)
     d = find_store(os.path.dirname(path)) if path and os.path.isabs(path) else None
     if not d or not os.path.isfile(path) or not os.path.isdir(os.path.join(d, 'entries')):
+        silent()
         return
     st = Store(d)
     rel = st.rel(path)
     if not st.marks and not any(e['keep'] and any(s[0] == rel for s in e['src']) for e in st.entries):
+        silent()
         return
     with open(path, encoding='utf-8', errors='replace') as f:
         before = f.read()
     after = before
     if 'content' in t:
         after = t['content']
+    elif 'Content' in t:
+        after = (before + t['Content']) if t.get('Append') else t['Content']
+    elif 'CodeContent' in t:
+        after = t['CodeContent']
     for x in t.get('edits') or ([t] if 'old_string' in t else []):
         if x.get('old_string'):
             after = after.replace(x['old_string'], x.get('new_string', ''), -1 if x.get('replace_all') else 1)
-    sc = load_scope(st, data.get('session_id'))
+    for x in t.get('Edits') or ([t] if 'Target' in t else []):
+        if x.get('Target'):
+            after = after.replace(x['Target'], x.get('Replacement', ''))
+    for x in t.get('ReplacementChunks') or ([t] if 'TargetContent' in t else []):
+        if x.get('TargetContent'):
+            after = after.replace(x['TargetContent'], x.get('ReplacementContent', ''), -1 if x.get('AllowMultiple') else 1)
+    sc = load_scope(st, hook_session(data))
     rows = [p for p in opened(st, rel, before, after) if not allowed(sc, p)]
     if rows:
-        ask('%s\n%s' % (st.question, '\n'.join('- ' + tell(p) for p in rows[:10])) + ('\n(+%d)' % (len(rows) - 10) if len(rows) > 10 else ''))
+        ask('%s\n%s' % (st.question, '\n'.join('- ' + tell(p) for p in rows[:10])) + ('\n(+%d)' % (len(rows) - 10) if len(rows) > 10 else ''), agy=agy)
+    else:
+        silent()
 
 
 def edited(st, path):
@@ -1483,10 +1530,17 @@ def edited(st, path):
 
 def hook_stop(data):
     """Stop: one summary for all files edited since the last one. Silent when nothing needs attention."""
+    agy = is_agy(data)
+    silent = lambda: print('{}') if agy else None
     queue, memo = session_file(data, 'touched'), session_file(data, 'json')
-    if data.get('stop_hook_active') or not os.path.exists(queue):
+    if (data.get('stop_hook_active') or data.get('continuationActive')
+            or data.get('fullyIdle') is False
+            or (agy and data.get('terminationReason') not in (None, '', 'NO_TOOL_CALL'))
+            or not os.path.exists(queue)):
+        silent()
         return
     if any(x.get('type') in ('subagent', 'workflow') for x in data.get('background_tasks') or []):
+        silent()
         return  # still being worked on: a later Stop reports it
     with open(queue, encoding='utf-8') as f:
         touched = sorted(set(tuple(json.loads(x)) for x in f if x.strip()))
@@ -1538,6 +1592,7 @@ def hook_stop(data):
     with open(memo, 'w', encoding='utf-8') as f:
         json.dump(told, f)
     if not stale and not ahead and not fresh and not common:
+        silent()
         return
     more = lambda rows, n: '; '.join(x[1] for x in rows[:n]) + (' and %d more' % (len(rows) - n) if len(rows) > n else '')
     text = 'code-mate, once for the edits so far.'
@@ -1550,11 +1605,14 @@ def hook_stop(data):
     if fresh:
         text += ' Edited files that no entry covers: %s. Record an entry only if this work revealed a business rule that would be costly to guess wrong, marked partial unless its whole flow was traced. Otherwise record nothing.' % more(fresh, 8)
     text += ' If the work is still in progress or waits for the user, leave this for later and just end the turn.'
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': text}}, ensure_ascii=False))
+    if agy:
+        print(json.dumps({'decision': 'continue', 'reason': text}, ensure_ascii=False))
+    else:
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': text}}, ensure_ascii=False))
 
 
-QUERIES = re.compile(INDEX_TOOLS + r'(search_graph|search_code|query_graph|trace_path|get_code_snippet|get_architecture|detect_changes)$')
-NOT_INDEXED = re.compile(r'(^|/)(\.code-logic|\.claude|node_modules|vendor|logs?|tmp)(/|$)|\.(log|txt|md|json|ya?ml|xml|csv|env|ini|conf|html?|tpl|twig|ejs|hbs|lock)\b', re.I)
+QUERIES = re.compile(r'codebase-memory-mcp_+(search_graph|search_code|query_graph|trace_path|get_code_snippet|get_architecture|detect_changes)$')
+NOT_INDEXED = re.compile(r'(^|/)(\.code-logic|\.claude|\.agents?|\.gemini|node_modules|vendor|logs?|tmp)(/|$)|\.(log|txt|md|json|ya?ml|xml|csv|env|ini|conf|html?|tpl|twig|ejs|hbs|lock)\b', re.I)
 
 
 TAKES_VALUE = re.compile(r'^(-[ABCmgtTf]|--(include|exclude|exclude-dir|glob|type|max-count|context))$')
@@ -1626,29 +1684,47 @@ def broad_search(tool, t):
         if NOT_INDEXED.search(where) or os.path.isfile(t.get('path') or ''):
             return None
         return t.get('pattern')
-    return next((p for p in map(searched, commands(t.get('command') or '')) if p), None)
+    if tool == 'grep_search':
+        where = '%s %s' % (t.get('SearchPath', ''), ' '.join(t.get('Includes') or []))
+        if NOT_INDEXED.search(where) or os.path.isfile(t.get('SearchPath') or ''):
+            return None
+        return t.get('Query')
+    return next((p for p in map(searched, commands(hook_cmd(t) or '')) if p), None)
 
 
 def hook_search(data):
     """PreToolUse: stop the first code search made before the index was asked anything. Once per agent, then silent."""
-    tool, t = data.get('tool_name', ''), data.get('tool_input') or {}
+    tool, t = hook_tool(data)
+    agy = is_agy(data)
+    silent = lambda: print('{}') if agy else None
+    cmd = hook_cmd(t) or ''
     flag = session_file(data, re.sub(r'\W', '', str(data.get('agent_id', '')))[:64] + 'index')
     if os.path.exists(flag):
+        silent()
         return
-    used = QUERIES.search(tool) or re.search(r'codebase-memory-mcp\s+cli\s', t.get('command') or '')
+    used = QUERIES.search(tool) or re.search(r'codebase-memory-mcp\s+cli\s', cmd)
     pattern = None if used else broad_search(tool, t)
     if not used and pattern is None:
+        silent()
         return
     with open(flag, 'w') as f:
         f.write('used' if used else 'told')
     if used:
+        silent()
         return
-    prefix = tool[:-len('device_bash')] if tool.endswith('__device_bash') else 'mcp__'
-    load = ','.join(prefix + INDEX_TOOLS + x for x in ('list_projects', 'search_graph', 'search_code', 'index_repository'))
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason':
-          'code-mate: ask the code index before searching. Tools not loaded: ToolSearch "select:%s". %s\n'
-          'No index on this machine, or it cannot see this (template text, a file it does not parse): run the same search again, it will pass.'
-          % (load, NEXT.split('\n')[0].replace('<word>', '%s') % ('words for what you look for', pattern[:80].replace('"', "'")))}}, ensure_ascii=False))
+    hint = NEXT.split('\n')[0].replace('<word>', '%s') % ('words for what you look for', pattern[:80].replace('"', "'"))
+    if agy:
+        print(json.dumps({'decision': 'deny', 'reason':
+              'code-mate: ask the code index before searching (mcp_codebase-memory-mcp_*). %s\n'
+              'No index on this machine, or it cannot see this (template text, a file it does not parse): run the same search again, it will pass.'
+              % hint}, ensure_ascii=False))
+    else:
+        prefix = tool[:-len('device_bash')] if tool.endswith('__device_bash') else 'mcp__'
+        load = ','.join(prefix + INDEX_TOOLS + x for x in ('list_projects', 'search_graph', 'search_code', 'index_repository'))
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason':
+              'code-mate: ask the code index before searching. Tools not loaded: ToolSearch "select:%s". %s\n'
+              'No index on this machine, or it cannot see this (template text, a file it does not parse): run the same search again, it will pass.'
+              % (load, hint)}}, ensure_ascii=False))
 
 
 def cmd_hook(args):
