@@ -83,6 +83,19 @@ def find_store(start):
     return here if os.path.basename(here) == STORE else None
 
 
+def child_stores(root):
+    out = []
+    try:
+        for entry in sorted(os.listdir(root)):
+            if entry.startswith('.'):
+                continue
+            if os.path.isdir(os.path.join(root, entry, STORE, 'entries')):
+                out.append(os.path.join(entry, STORE))
+    except OSError:
+        pass
+    return out
+
+
 def plain(s):
     s = unicodedata.normalize('NFD', s.lower()).replace('đ', 'd')
     return ''.join(c for c in s if unicodedata.category(c) != 'Mn')
@@ -1431,6 +1444,14 @@ def cmd_init(args):
     root = os.path.abspath(os.path.expanduser(args[0] if args else '.'))
     d = os.path.join(root, STORE)
     old = os.path.isdir(os.path.join(d, 'entries'))
+    if not old:
+        kids = child_stores(root)
+        if kids:
+            print('Warning: existing stores in subfolders (%s). Avoid nested stores: run inside a subfolder, or merge them here and remove the subfolder stores.' % ', '.join(kids))
+        up = os.path.dirname(root)
+        parent = find_store(up) if up != root else None
+        if parent and os.path.realpath(parent) != os.path.realpath(d):
+            print('Warning: an existing store already exists above at %s. A nested store here will shadow it for edits inside this folder.' % parent)
     os.makedirs(os.path.join(d, 'entries'), exist_ok=True)
     copy = os.path.join(d, 'logic.py')
     if os.path.abspath(__file__) != copy:
@@ -1783,7 +1804,11 @@ def main():
         if top:
             return cmd_review(Store(os.path.join(top, STORE)), args)
     if not d or not os.path.isdir(os.path.join(d, 'entries')):
-        print('No %s folder here or above. Nothing has been learned about this codebase yet: use the `learn` (`code-mate:learn`) skill.' % STORE)
+        kids = child_stores(os.getcwd())
+        if kids:
+            print('No %s folder here or above, but found stores in subfolders: %s. Run from inside a subfolder or set CODE_LOGIC_DIR (do not run init here unless you intend to merge them).' % (STORE, ', '.join(kids)))
+        else:
+            print('No %s folder here or above. Nothing has been learned about this codebase yet: use the `learn` (`code-mate:learn`) skill.' % STORE)
         if name == 'find':
             next_calls([a for a in args if a != '--read'])
         return 3

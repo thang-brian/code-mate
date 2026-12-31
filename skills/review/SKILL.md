@@ -73,7 +73,7 @@ project's own tests for the affected paths if they can run here (use `test:` fro
 
 Check the added lines against [craft.md](../../references/craft.md) and `.code-logic/style.md`: search the index for
 each new function, to find one that already did the job; the class it was put in; logic in a view; mixed naming or indentation; a new
-file off the language standard. These are findings, not taste. Code that was there before is not judged.
+file off the language standard. Also check for leftover debug statements (`console.log`, `var_dump`, `dd`, temporary `print`) and hardcoded local/staging URLs or settings before handoff. These are findings, not taste. Code that was there before is not judged.
 
 ## 7. Recorded logic
 
@@ -88,7 +88,7 @@ file off the language standard. These are findings, not taste. Code that was the
 
 In the user's language, without empty sections. Never print a password, key or token; give its place only.
 
-1. Does it do what was asked and nothing more? Then: can it go in as it is?
+1. Does it do what was asked and nothing more? Then: can it go in as it is? List any out-of-scope edge cases or follow-up items discovered separately so the developer or PM can confirm or raise a change request.
 2. **Findings**, worst first: `file:line`, what happens and to whom, the fix. Mark those that were there before this change. Only what you
    traced from cause to effect and could not disprove.
 3. **Not sure**: at most five, one line each, with what would settle it. Drop the rest, and anything that is only taste. A breach of craft.md in the new code is not taste.

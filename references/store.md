@@ -13,6 +13,7 @@
 ```
 
 It belongs to the codebase, not to the plugin. Whether to commit it is the user's choice.
+To keep a client repository completely clean (even without editing `.gitignore`), either add `.code-logic/` to `.git/info/exclude`, place `.code-logic/` in the parent folder, or point `CODE_LOGIC_DIR` to a directory outside the repo.
 
 When a repository was started again without its history, `map.md` can say where the older one is, one line each:
 `history: <repository> continues <path of the older repository>`. Add it when the user names that repository.

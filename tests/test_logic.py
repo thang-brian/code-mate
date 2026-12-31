@@ -633,6 +633,28 @@ class Case(unittest.TestCase):
         self.assertIn('quality: 1 partial, 0 verified, 1 not verified', out)
         self.assertIn('waiting: 1 rules (0 merged) | files: style.md, closed.md', out)
 
+    def test_nested_store_detection(self):
+        parent = tempfile.mkdtemp(prefix='cm-parent-')
+        self.addCleanup(lambda: shutil.rmtree(parent, ignore_errors=True))
+        for sub in ('repo-a', 'repo-b'):
+            p = os.path.join(parent, sub)
+            os.makedirs(p)
+            self.assertEqual(self.run_('init', p)[0], 0)
+        code, out = self.run_('list', cwd=parent)
+        self.assertEqual(code, 3)
+        self.assertIn('repo-a/.code-logic, repo-b/.code-logic', out)
+        self.assertIn('CODE_LOGIC_DIR', out)
+
+        code, out = self.run_('init', parent)
+        self.assertEqual(code, 0)
+        self.assertIn('Warning: existing stores in subfolders', out)
+
+        repo_c = os.path.join(parent, 'repo-c')
+        os.makedirs(repo_c)
+        code, out = self.run_('init', repo_c)
+        self.assertEqual(code, 0)
+        self.assertIn('Warning: an existing store already exists above', out)
+
 
 if __name__ == '__main__':
     unittest.main()

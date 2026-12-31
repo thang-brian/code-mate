@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1] - 2026-12-31
+
+### Added
+- Nested `.code-logic/` store detection in `scripts/logic.py` (`child_stores`, `cmd_init` warnings, subfolder hints in `main()`, and `test_nested_store_detection`) to prevent accidental overlapping stores when switching between single-repo and parent-workspace views.
+
+### Changed
+- Added zero-footprint client repo guidance (`.git/info/exclude`, parent folder, `CODE_LOGIC_DIR`) in `references/store.md` and `README.md`.
+- Added greenfield and short-term/outsource scoping guidance in `skills/learn/SKILL.md` and delivery-branch (`--here` / `--base`) notes in `references/entry-format.md`.
+- Added handoff checks for leftover debug statements, hardcoded local/staging URLs, and out-of-scope change-request notes in `skills/review/SKILL.md`.
+
 ## [0.13.0] - 2026-12-31
 
 ### Added

@@ -1,7 +1,7 @@
 # Code Mate
 
 [![Tests](https://github.com/thang-brian/code-mate/actions/workflows/test.yml/badge.svg)](https://github.com/thang-brian/code-mate/actions/workflows/test.yml)
-![Version](https://img.shields.io/badge/version-0.13.0-blue)
+![Version](https://img.shields.io/badge/version-0.13.1-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity-informational)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -80,7 +80,7 @@ Then run `/code-mate:learn` (or ask the agent to learn the codebase) once in you
 ## What it remembers
 
 What Claude learns is written to a `.code-logic/` folder next to your code, never into the plugin. Several related repositories
-can share one folder in their parent directory. You decide whether to commit it. It describes how your system works, so think
+can share one folder in their parent directory. You decide whether to commit it. To leave a client repository untouched without editing `.gitignore`, add `.code-logic/` to `.git/info/exclude` or set `CODE_LOGIC_DIR` outside the repo. It describes how your system works, so think
 twice before you commit it to a public repository.
 
 Each entry states a rule and the lines that prove it:

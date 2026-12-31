@@ -58,7 +58,7 @@ recorded as fact.
   `logic wait "<rule>" --at <path>:<start>-<end>`. `logic wait` alone says which ones are merged, also
   by squash or rebase. Ask the user before recording those. After a yes: read each on the default branch, record what is true there as an entry
   (`accept ID --default`), then `logic wait --drop N`. Nothing that comes from the branch goes into an entry before that.
-- `logic accept ID --here` records the checked-out branch anyway, only when the user wants that.
+- `logic accept ID --here` records the checked-out branch anyway, when the user wants that (for example on a client delivery branch like `develop`/`staging` or a repo without a remote; pair with `logic review --base <branch>`).
 
 ## States of a source
 

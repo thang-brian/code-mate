@@ -32,6 +32,8 @@ with `git show origin/<default>:<path>` and use `logic accept ID --default` (ent
   Then what is asked or changed often.
 
 - Write `style.md` as described in [craft.md](../../references/craft.md), "Conventions of a repository".
+- **New / greenfield repo:** create `style.md` (language/version, framework, layout, `test:` command) and a light `map.md` first; skip detailed entries for code still changing daily, and record only fixed foundational decisions.
+- **Short-term / client (outsource) work:** survey only the module or screens tied to the assigned ticket instead of mapping the whole repository.
 
 Show the map to the user in a few lines, and start with the first domain without waiting.
 
