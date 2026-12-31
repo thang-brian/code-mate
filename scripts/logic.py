@@ -583,7 +583,7 @@ def print_code(st, e, room=160):
 INDEX_TOOLS = 'codebase-memory-mcp__'
 NEXT = ('Next, the code index, not grep: list_projects; this repository not listed -> index_repository(repo_path=<its path on the computer>); '
         'then search_graph(project, query="%s") or search_code(project, pattern="<word>").\n'
-        'Tools end in ' + INDEX_TOOLS + '<name>; not visible: ToolSearch "+codebase-memory".')
+        'Tools end in ' + INDEX_TOOLS + '<name> (Claude Code, or ToolSearch "+codebase-memory") or mcp_codebase-memory-mcp_<name> (Antigravity).')
 RECORD = ('If this finds a cause or a rule, record it before answering: on the default branch a short entry with `confidence: partial (ask)`, '
           'then accept ID and add these words to terms.md; on another branch `wait`.')
 
@@ -916,7 +916,7 @@ def cmd_verify(st, args):
         seen[e['id']] = dict(seen.get(e['id'], {}), asked=at)
     st.save()
     print('questions: %s (%s)' % (path, ', '.join(e['id'] for e in now)))
-    print('1. Start one `code-mate:reader` subagent with model sonnet and only this prompt: "Read %s and follow it." No entry, no summary. If there is no such agent or it cannot reach the code: any fresh one, never a fork.\n'
+    print('1. Start one `code-mate:reader` subagent with model sonnet (Claude Code) or one `research` subagent with model flash (Antigravity), with only this prompt: "Read %s and follow it." No entry, no summary. If neither is available or cannot reach the code: any fresh read-only subagent, never a fork.\n'
           '2. Compare. For all that one says and the other does not, open the lines: the code decides, not the majority. Correct the entry, put what stays open under "Not confirmed", accept it.\n'
           '3. verify %s --done, without the IDs that were not answered. Tell the user in one line what the check changed.\n'
           'No subagents here: do not play the second reader yourself. Leave it NOT VERIFIED and say so once.' % (path, ' '.join(e['id'] for e in now)))
@@ -1601,7 +1601,7 @@ def hook_stop(data):
     if ahead:
         text += ' This branch changes code that recorded rules describe: %s. Make sure that the request meant to change them. Leave the entries as they are: they describe the default branch until this is merged.' % more(ahead, 8)
     if stale:
-        text += ' Recorded logic whose source lines changed: %s. If the change is finished, use the code-mate:review skill to re-read these entries and bring them up to date.' % more(stale, 8)
+        text += ' Recorded logic whose source lines changed: %s. If the change is finished, use the `review` (`code-mate:review`) skill to re-read these entries and bring them up to date.' % more(stale, 8)
     if fresh:
         text += ' Edited files that no entry covers: %s. Record an entry only if this work revealed a business rule that would be costly to guess wrong, marked partial unless its whole flow was traced. Otherwise record nothing.' % more(fresh, 8)
     text += ' If the work is still in progress or waits for the user, leave this for later and just end the turn.'
@@ -1754,7 +1754,7 @@ def main():
         if top:
             return cmd_review(Store(os.path.join(top, STORE)), args)
     if not d or not os.path.isdir(os.path.join(d, 'entries')):
-        print('No %s folder here or above. Nothing has been learned about this codebase yet: use the code-mate:learn skill.' % STORE)
+        print('No %s folder here or above. Nothing has been learned about this codebase yet: use the `learn` (`code-mate:learn`) skill.' % STORE)
         if name == 'find':
             next_calls([a for a in args if a != '--read'])
         return 3

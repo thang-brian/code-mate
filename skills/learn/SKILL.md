@@ -22,7 +22,7 @@ with `git show origin/<default>:<path>` and use `logic accept ID --default` (ent
 
 ## 2. Survey (no scope given, or no map yet)
 
-- Read the README, CLAUDE.md or AGENTS.md. They are claims to verify, not sources.
+- Read the README, CLAUDE.md, AGENTS.md or GEMINI.md. They are claims to verify, not sources.
 - `get_architecture` for routes, entry points and hotspots. List scheduled jobs, webhooks and queue consumers too: rules hide there.
 - Files that change most: `git log --since="1 year ago" --name-only --format= | sort | uniq -c | sort -rn | head -40`.
 - Look for things closed on purpose: `if (false)`, `DISABLED`, feature flags, commented-out links, and commits that say hide or

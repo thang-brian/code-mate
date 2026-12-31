@@ -31,7 +31,7 @@ Answer in a few lines, from the code, not from memory:
 
 The first that applies wins:
 
-1. What the user or the project's instructions (`CLAUDE.md`, `AGENTS.md`) say.
+1. What the user or the project's instructions (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) say.
 2. What the framework needs: class names its autoloader can find, method names it calls, file locations. The project's naming
    for that framework counts as part of this.
 3. **Existing file:** the style of that file: indentation, braces, naming. Do not reformat lines the request does not touch. If the

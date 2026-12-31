@@ -15,9 +15,9 @@ independent calls together. Do not open a file when the diff, an entry or the in
 steps 1, 2, 4, 5, 6 and 8 and a short answer.
 
 **Long conversation already** (many files read or edited here), and more than a few changed lines: do not run steps 1 to 7 here. Give them to one
-`code-mate:reader`, with the brief below, and do step 8 from its report. A fresh context is far cheaper and has not talked itself into the change.
+`code-mate:reader` (or `research` in Antigravity), with the brief below, and do step 8 from its report. A fresh context is far cheaper and has not talked itself into the change.
 
-**Brief** for a `code-mate:reader`: the path of this file, the plugin folder `${CLAUDE_PLUGIN_ROOT}`, the repository, the request and agreed scope in the user's words, the exact `logic review` command, which steps,
+**Brief** for `code-mate:reader` / `research`: the path of this file, the plugin folder (`${CLAUDE_PLUGIN_ROOT}` or the folder two levels above this `SKILL.md`), the repository, the request and agreed scope in the user's words, the exact `logic review` command, which steps,
 "change no files, record nothing, return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys,
 constants), entries to correct". If that agent does not exist or cannot reach the code, use any fresh subagent. Then record entries (step 7) yourself.
 
@@ -34,7 +34,7 @@ user to check it out first. The output lists what to look at, the rules already 
 
 1. Ask the user once how far to go, with the numbers from the plan: the risky files (`--risk`, recommended), everything, or one area.
    If nobody can answer, take the risky files and say so.
-2. One part: do it here. Several parts: one `code-mate:reader` each, with the brief above, `--part N` (and `--risk` if chosen) and "steps 2 to 7 for
+2. One part: do it here. Several parts: one `code-mate:reader` (or `research` in Antigravity) each, with the brief above, `--part N` (and `--risk` if chosen) and "steps 2 to 7 for
    this part only". Without subagents, go through the parts in order.
 3. Check yourself what crosses the parts: the plan's "changed in one part and used in another" line, and each contract that one part changed
    against the others. Then steps 7 and 8 once for everything.
@@ -101,5 +101,5 @@ In the user's language, without empty sections. Never print a password, key or t
 **Fix or report?** Take back your own edits that nobody asked for, and fix holes and craft.md breaches that your own edits in this conversation made. Everything
 else is reported, not changed: older problems, other people's code, anything that needs a decision.
 
-**deep**: only when the user asks for it. Also run the built-in `security-review` and `code-review` skills if this session has them, and merge the
+**deep**: only when the user asks for it. Also run the built-in `security-review` and `code-review` skills (or `security-audit` and `code-reviewer` in Antigravity) if this session has them, and merge the
 results without repeating a finding. They cost much more.

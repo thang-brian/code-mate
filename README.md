@@ -48,10 +48,10 @@ Then start a new session, or run `/reload-plugins` in the current one.
 git clone https://github.com/thang-brian/code-mate.git ~/.gemini/config/plugins/code-mate
 ```
 
-Or from a local copy:
+Or from a local copy (symlink or copy directly — avoid `agy plugin install`, which imports the Claude manifest and omits `scripts/` and `references/`):
 
 ```
-agy plugin install /path/to/code-mate
+ln -s /path/to/code-mate ~/.gemini/config/plugins/code-mate
 ```
 
 To share with a team via Git, place or submodule it in `.agents/plugins/code-mate` inside your project repository.
