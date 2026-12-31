@@ -51,7 +51,7 @@ gets back: a status code, redirect, rejection, default value or indexing rule.
    `logic scope "<request>" --open <path:line> ... --files <path> ... --session ${CLAUDE_SESSION_ID}` (omit `--session ...` outside Claude Code)
    List only places the request names. Never widen the scope to get past a question: a refusal means it stays closed.
 7. **Edit**, with the edit tools rather than `sed` or scripts, so that the guard sees each change.
-8. **Review.** When the work is finished, follow the `code-mate:review` skill once for the whole change.
+8. **Review.** When the work is finished, follow the `code-mate:review` skill once for the whole change — using a fresh blind subagent (`code-mate:reader` / `research`) for anything beyond a 1–3 line trivial local edit.
 9. **Keep what surprised you.** Only where the code turned out different from what you first assumed, and the next person would assume
    the same. Usually that is nothing or one rule. You have read the code already, so do no new research.
    - The rule is on the default branch: extend or add an entry with `confidence: partial (change)`, cite lines you did not change, `logic accept ID`.

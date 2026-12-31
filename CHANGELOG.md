@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2] - 2026-12-31
+
+### Changed
+- `skills/review/SKILL.md` and `skills/change/SKILL.md`: default to an independent blind-review subagent (`code-mate:reader` on Claude Code, `research` with model `flash` on Antigravity) after edits instead of self-reviewing in the same conversation context, passing only the original request, approved scope, and `logic review` command without author justifications.
+- `skills/review/SKILL.md`: added a compact 5-row status summary table (`Scope`, `Closed & shared code`, `Security & deploy`, `Clean code & tests`, `Manual check`) and reviewer-source label (`Independent subagent` / `Self-reviewed`) at the top of review reports.
+
 ## [0.13.1] - 2026-12-31
 
 ### Added

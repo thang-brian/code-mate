@@ -14,12 +14,9 @@ Target: $ARGUMENTS
 independent calls together. Do not open a file when the diff, an entry or the index answers the question. A few local lines need
 steps 1, 2, 4, 5, 6 and 8 and a short answer.
 
-**Long conversation already** (many files read or edited here), and more than a few changed lines: do not run steps 1 to 7 here. Give them to one
-`code-mate:reader` (or `research` in Antigravity), with the brief below, and do step 8 from its report. A fresh context is far cheaper and has not talked itself into the change.
+**Independent blind review (default after your own edits, or in a long conversation):** whenever this conversation wrote or edited the code (anything beyond a 1–3 line trivial local edit with no logic or shared-code change) OR the conversation is already long, do not self-review steps 1 to 7 here. Hand them to one fresh read-only subagent — `code-mate:reader` (Claude Code) or `research` with model `flash` (Antigravity) — using the blind brief below, and build step 8 from its report. A fresh context is cheaper and has not talked itself into the change. If no subagent is available, run steps 1–7 here and mark the report `Self-reviewed (no fresh subagent)`.
 
-**Brief** for `code-mate:reader` / `research`: the path of this file, the plugin folder (`${CLAUDE_PLUGIN_ROOT}` or the folder two levels above this `SKILL.md`), the repository, the request and agreed scope in the user's words, the exact `logic review` command, which steps,
-"change no files, record nothing, return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys,
-constants), entries to correct". If that agent does not exist or cannot reach the code, use any fresh subagent. Then record entries (step 7) yourself.
+**Blind brief** for `code-mate:reader` / `research`: the path of this file, the plugin folder (`${CLAUDE_PLUGIN_ROOT}` or the folder two levels above this `SKILL.md`), the repository, the user's original request and agreed scope verbatim, the exact `logic review` command, and which steps — **never include** your own explanation, design rationale, or justification for the edits. Ask it: "change no files, record nothing, return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys, constants), entries to correct". If neither agent exists or cannot reach the code, use any fresh read-only subagent, never a fork. Then record entries (step 7) yourself.
 
 **First question: does the change do what the request says, and nothing beyond it?** Do not judge whether a clear request is right.
 Where it goes against an earlier task or rule, that is one line in the report, not a finding against the change.
@@ -88,7 +85,17 @@ file off the language standard. Also check for leftover debug statements (`conso
 
 In the user's language, without empty sections. Never print a password, key or token; give its place only.
 
-1. Does it do what was asked and nothing more? Then: can it go in as it is? List any out-of-scope edge cases or follow-up items discovered separately so the developer or PM can confirm or raise a change request.
+1. **Verdict & summary table:** one line stating whether it does what was asked (and nothing more), whether it is ready to go in as-is, and how it was reviewed (`Independent subagent` or `Self-reviewed`). Follow with a compact status table:
+
+   | Area | Status | Summary |
+   |---|---|---|
+   | Scope | OK / Out of scope | ... |
+   | Closed & shared code | OK / Warning | ... |
+   | Security & deploy | OK / Finding | ... |
+   | Clean code & tests | OK / Issue / Not run | ... |
+   | Manual check | Not yet checked / Checked | ... |
+
+   List any out-of-scope edge cases or follow-up items discovered separately so the developer or PM can confirm or raise a change request.
 2. **Findings**, worst first: `file:line`, what happens and to whom, the fix. Mark those that were there before this change. Only what you
    traced from cause to effect and could not disprove.
 3. **Not sure**: at most five, one line each, with what would settle it. Drop the rest, and anything that is only taste. A breach of craft.md in the new code is not taste.
