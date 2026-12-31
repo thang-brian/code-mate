@@ -5,7 +5,7 @@
   entries/<domain>.md      what was learned
   terms.md                 words that mean the same, so any of them finds the entry
   map.md                   domains, their order, and what is not learned yet
-  style.md                 running version, coding conventions, which class owns what (references/craft.md)
+  style.md                 running version, standards and when checked, conventions, which class owns what (references/craft.md)
   closed.md                marks that show a place is closed on purpose
   waiting.md               rules that exist only on a branch, until it is merged (written by the script)
   lock.json                hashes of the cited lines (written by the script, no source text inside)

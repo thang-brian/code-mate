@@ -17,6 +17,7 @@ It works with any language and any codebase. Claude replies in the language you 
 Day to day you need `ask` and `review`. Use `learn` once when you start on a codebase or a new area. Claude can also start them on
 its own when they fit. Before it writes or edits code, Claude follows a fourth skill, `change`, which pins down what the request covers,
 looks for code that already does the job, and picks the class that should own new code. The rules are in `references/craft.md`.
+For new files it checks the official source of the language standard again when its last check is more than 3 months old.
 You do not call that one yourself.
 
 `review` looks at your uncommitted changes. If there are none, it looks at the commits of the current branch. It starts from what was already
