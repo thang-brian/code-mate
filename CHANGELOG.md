@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-31
+
+### Added
+- `logic.py health` command (with unit test `test_health_summary`) to summarize entry states (`ok`, `changed`, `missing`, `moved`), `partial` / `verified` / `not verified` counts, `waiting.md` rules, and `.code-logic/` config files.
+- Structured bug investigation guide in `references/debug.md` (loaded on-demand from `skills/change/SKILL.md`).
+- Deploy and stored-state backward-compatibility warning checklist in `references/security.md` (reports risks on migrations, cache/Redis, queue payloads, sessions, and APIs without making out-of-scope changes).
+- Convention to record the project's single-test command (`test: ...`) in `.code-logic/style.md` (`references/craft.md`, `skills/review/SKILL.md`).
+
 ## [0.12.0] - 2026-12-31
 
 ### Added

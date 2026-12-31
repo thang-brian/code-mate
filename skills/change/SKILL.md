@@ -33,7 +33,7 @@ gets back: a status code, redirect, rejection, default value or indexing rule.
    - the request names it: in scope
    - same mark, same function or same link, but another feature, page or user type: **stays closed**
    - unclear: ask the user, with the list. One question for all of them. Do not open it meanwhile.
-   For a bug, first find the line that causes it and check that it explains every symptom. A fix that does not help is taken back, not built upon.
+   For a bug, follow [debug.md](../../references/debug.md) before editing.
    **Does an input that gets a result today get a different one?** Then follow
    [behaviour.md](../../references/behaviour.md) before editing. Otherwise skip it.
 3. **List who shares the code** you are about to change: with the index first (`query_graph` or `trace_path`), then `git grep` for

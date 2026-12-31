@@ -14,6 +14,7 @@ Never changes source code; init and accept write only inside .code-logic/.
                                default branch, without switching branches)
   file PATH[:LINE]...          entries that cite this file (and line)
   check [ID|PATH-PREFIX...]    are the cited lines still the ones that were read?
+  health                       summary of store health: entry states, partial/unverified counts, waiting rules, config files
   diff [REPO...] [--base REF]  changed files in git -> entries to re-read
   accept ID... [--default | --here] | --moved
                                record sources after reading them. Entries describe the default branch: on another branch,
@@ -716,6 +717,34 @@ def cmd_check(st, args):
     print('%d entries, %d sources: %d to RE-READ, %d only moved, %d without source.'
           % (len(sel), sum(len(e['src']) for e in sel), bad, moved, loose))
     return 1 if bad else 0
+
+
+def cmd_health(st, args):
+    followed(st, st.entries)
+    ok = changed = missing = moved = no_source = 0
+    for e in st.entries:
+        codes = [st.state(e['id'], s)[0] for s in e['src']]
+        if not codes:
+            no_source += 1
+        elif 'MISSING' in codes:
+            missing += 1
+        elif 'CHANGED' in codes or 'NEW' in codes:
+            changed += 1
+        elif 'MOVED' in codes:
+            moved += 1
+        else:
+            ok += 1
+    partial = sum(1 for e in st.entries if e['partial'])
+    verified = sum(1 for e in st.entries if e['verified'])
+    unverified = sum(1 for e in st.entries if e['verify'] and not e['verified'])
+    w = waiting(st, fetch=False)
+    merged = sum(1 for x in w if x['now'])
+    files = [f for f in ('style.md', 'closed.md', 'terms.md', 'map.md') if os.path.exists(os.path.join(st.dir, f))]
+    print('store: %s' % st.dir)
+    print('entries: %d (%d ok, %d changed, %d missing, %d moved, %d without source)' % (len(st.entries), ok, changed, missing, moved, no_source))
+    print('quality: %d partial, %d verified, %d not verified' % (partial, verified, unverified))
+    print('waiting: %d rules (%d merged) | files: %s' % (len(w), merged, ', '.join(files) if files else 'none'))
+    return 0
 
 
 def cmd_diff(st, args):
@@ -1738,7 +1767,7 @@ def cmd_hook(args):
 
 
 def main():
-    cmds = {'list': cmd_list, 'find': cmd_find, 'show': cmd_show, 'file': cmd_file, 'check': cmd_check, 'diff': cmd_diff, 'accept': cmd_accept, 'verify': cmd_verify,
+    cmds = {'list': cmd_list, 'find': cmd_find, 'show': cmd_show, 'file': cmd_file, 'check': cmd_check, 'health': cmd_health, 'diff': cmd_diff, 'accept': cmd_accept, 'verify': cmd_verify,
             'wait': cmd_wait, 'closed': cmd_closed, 'scope': cmd_scope, 'review': cmd_review}
     name, args = (sys.argv[1] if len(sys.argv) > 1 else ''), sys.argv[2:]
     if name == 'hook':

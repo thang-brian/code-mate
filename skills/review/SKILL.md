@@ -67,7 +67,7 @@ set the old result. Look also for what no mark shows: a route, API or direct lin
 
 Follow [security.md](../../references/security.md) for the changed code. A small diff can still carry the worst hole, so never skip
 this. `look:` lines are leads, not findings. Then look for wrong conditions, missing cases, and values that can be empty. Run the
-project's own tests for the affected paths if they can run here.
+project's own tests for the affected paths if they can run here (use `test:` from `.code-logic/style.md` when recorded).
 
 ## 6. Clean code and style
 

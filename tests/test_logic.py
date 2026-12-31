@@ -609,6 +609,30 @@ class Case(unittest.TestCase):
         self.assertEqual(call('ag4', 'mcp_codebase-memory-mcp_search_graph', project='p'), {})
         self.assertEqual(call('ag4', 'grep_search', Query='x', SearchPath='src'), {})
 
+    def test_health_summary(self):
+        d = self.make()
+        code, out = self.run_('health')
+        self.assertEqual(code, 0)
+        self.assertIn('entries: 1 (1 ok, 0 changed, 0 missing, 0 moved, 0 without source)', out)
+        self.assertIn('quality: 0 partial, 0 verified, 0 not verified', out)
+        self.assertIn('waiting: 0 rules (0 merged) | files: none', out)
+
+        self.git(d, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git(d, 'checkout', '-qb', 'work')
+        self.write('import x\ndef limit():\n    n = 99\n    return n\nend = 1\n')
+        with open(self.entry, 'a') as f:
+            f.write('\n### PAY-02 · Partial rule\nconfidence: partial (ask)\nverify: Who can change it?\n- `a.py:2-4`\n')
+        with open(os.path.join(self.root, '.code-logic', 'style.md'), 'w') as f:
+            f.write('test: pytest\n')
+        with open(os.path.join(self.root, '.code-logic', 'closed.md'), 'w') as f:
+            f.write('question: Open?\n')
+        self.assertEqual(self.run_('wait', 'Branch rule', '--at', 'a.py:2-4')[0], 0)
+        code, out = self.run_('health')
+        self.assertEqual(code, 0)
+        self.assertIn('entries: 2 (0 ok, 2 changed, 0 missing, 0 moved, 0 without source)', out)
+        self.assertIn('quality: 1 partial, 0 verified, 1 not verified', out)
+        self.assertIn('waiting: 1 rules (0 merged) | files: style.md, closed.md', out)
+
 
 if __name__ == '__main__':
     unittest.main()

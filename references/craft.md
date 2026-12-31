@@ -67,7 +67,7 @@ uncapitalised class names. A new name in an existing file looks like its neighbo
 ## Conventions of a repository
 
 `<root>/.code-logic/style.md` holds, per repository: running language version and where you got it, framework and its naming rules,
-indentation and braces, formatter or linter, which class owns which subject, classes not to add to, and the `standard:` lines above. Read it before writing.
+indentation and braces, formatter or linter, the command to run a single test (`test: ...`), which class owns which subject, classes not to add to, and the `standard:` lines above. Read it before writing.
 If a store exists and it is missing or incomplete, add what you found. Without a store, do not create one for this.
 
 A declared minimum (`composer.json`, `engines`) is not the running version. Take that from the user, the instructions, a Dockerfile
