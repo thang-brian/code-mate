@@ -42,13 +42,19 @@ Then start a new session, or run `/reload-plugins` in the current one.
 
 **claude.ai and Cowork:** zip the contents of this folder and upload the file under **Customize > Plugins**.
 
-**Antigravity**, from a local copy:
+**Antigravity**, from GitHub:
+
+```
+git clone https://github.com/thang-brian/code-mate.git ~/.gemini/config/plugins/code-mate
+```
+
+Or from a local copy:
 
 ```
 agy plugin install /path/to/code-mate
 ```
 
-Or copy/symlink the repository into `~/.gemini/config/plugins/code-mate` (global) or `.agents/plugins/code-mate` (workspace).
+To share with a team via Git, place or submodule it in `.agents/plugins/code-mate` inside your project repository.
 
 Then run `/code-mate:learn` (or ask the agent to learn the codebase) once in your project.
 
