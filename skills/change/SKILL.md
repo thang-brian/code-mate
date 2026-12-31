@@ -48,6 +48,7 @@ gets back: a status code, redirect, rejection, default value or indexing rule.
    - If the shared part must change, add a parameter or condition whose default keeps the old behaviour for everyone else.
    - Never flip a global switch to open one page. Never search and replace a mark or condition across files.
    - No refactoring, renaming, formatting or fixing of other things on the way. Mention them at the end instead.
+   - For multi-layer upgrades or wide changes: work in order (Core/Framework -> Dependencies -> App) in small batches with a blind review after each batch (use `logic handoff` across fresh chats), never mix compatibility fixes with business-logic changes, and check callers/reachability before spending effort or adding packages for dead code.
 6. **Set the scope** when something closed is to be opened. The user confirms the list once:
    `logic scope "<request>" --open <path:line> ... --files <path> ... --session ${CLAUDE_SESSION_ID}` (omit `--session ...` outside Claude Code)
    List only places the request names. Never widen the scope to get past a question: a refusal means it stays closed.

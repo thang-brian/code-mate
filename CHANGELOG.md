@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] - 2026-12-31
+
+### Changed
+- `references/debug.md`: added language-agnostic guidance to inspect persisted runtime state (stale queue/lock/cache files, permissions, serialized data), scan repo-wide for systematic runtime/upgrade error patterns (recording the agreed fix in `.code-logic/style.md`), and verify actual execution beyond syntax/compile checks.
+- `skills/change/SKILL.md`: added layered upgrade discipline (Core/Framework -> Dependencies -> App) in small batches with blind review and `logic handoff` between fresh chats, separating compatibility fixes from business-logic edits, and checking reachability before updating dead code.
+- `references/security.md`: included stale queue/lock files and serialized runtime state in deploy compatibility warnings.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added

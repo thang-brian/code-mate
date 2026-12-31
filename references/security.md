@@ -24,9 +24,10 @@ Ask of each place:
    ever committed must be replaced, not only deleted.
 7. **What was closed is now open?** Reopening a page also reopens its form, API and mails. Check that these still have limits and checks.
 8. **Deploy and stored state compatibility?** Only when the change touches a DB migration, Redis/cache key or value format,
-   queue job payload, session/cookie, or external API contract: could old running code, old cached values (still within TTL),
-   queued jobs, or open clients break when deployed alongside the new code? Report the risk in one line for the developer or
-   leader to decide the rollout plan — never rename keys, split migrations, or change schemas beyond the request on your own.
+   queue job payload, stale queue/lock files or serialized runtime state, session/cookie, or external API contract: could old
+   running code, old cached values (still within TTL), queued jobs, persisted state files, or open clients break when deployed
+   alongside the new code? Report the risk in one line for the developer or leader to decide the rollout plan — never rename
+   keys, split migrations, or change schemas beyond the request on your own.
 
 **Before calling it a finding**, try to disprove it: read the caller, the base controller, the middleware and the escaping default of
 the template engine. Then describe the attack in one sentence: who sends what, and what they get. If that sentence cannot be
