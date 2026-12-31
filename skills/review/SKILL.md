@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review finished code in one pass - changes beyond the request, effects on other places, security holes, bugs, outdated entries. Use after coding, before a commit or merge, for a branch or pulled changes, and when a code-mate notice names files to check.
+description: Review finished code in one pass - changes beyond the request, effects on other places, security holes, bugs, code quality and style, outdated entries. Use after coding, before a commit or merge, for a branch or pulled changes, and when a code-mate notice names files to check.
 argument-hint: "[empty = current changes, or a branch, file or deep]"
 ---
 
@@ -12,14 +12,14 @@ Target: $ARGUMENTS
 
 **Keep it cheap.** Every call reads the whole conversation again, so few large calls cost less than many small ones. Send
 independent calls together. Do not open a file when the diff, an entry or the index answers the question. A few local lines need
-steps 1, 2, 5 and 7 and a short answer.
+steps 1, 2, 5, 6 and 8 and a short answer.
 
-**Long conversation already** (many files read or edited here), and more than a few changed lines: do not run steps 1 to 6 here. Give them to one
-`code-mate:reader`, with the brief below, and do step 7 from its report. A fresh context is far cheaper and has not talked itself into the change.
+**Long conversation already** (many files read or edited here), and more than a few changed lines: do not run steps 1 to 7 here. Give them to one
+`code-mate:reader`, with the brief below, and do step 8 from its report. A fresh context is far cheaper and has not talked itself into the change.
 
 **Brief** for a `code-mate:reader`: the path of this file, the plugin folder `${CLAUDE_PLUGIN_ROOT}`, the repository, the request and agreed scope in the user's words, the exact `logic review` command, which steps,
 "change no files, record nothing, return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys,
-constants), entries to correct". If that agent does not exist or cannot reach the code, use any fresh subagent. Then record entries (step 6) yourself.
+constants), entries to correct". If that agent does not exist or cannot reach the code, use any fresh subagent. Then record entries (step 7) yourself.
 
 ## 1. Collect
 
@@ -31,10 +31,10 @@ user to check it out first. The output lists what to look at, the rules already 
 
 1. Ask the user once how far to go, with the numbers from the plan: the risky files (`--risk`, recommended), everything, or one area.
    If nobody can answer, take the risky files and say so.
-2. One part: do it here. Several parts: one `code-mate:reader` each, with the brief above, `--part N` (and `--risk` if chosen) and "steps 2 to 6 for
+2. One part: do it here. Several parts: one `code-mate:reader` each, with the brief above, `--part N` (and `--risk` if chosen) and "steps 2 to 7 for
    this part only". Without subagents, go through the parts in order.
 3. Check yourself what crosses the parts: the plan's "changed in one part and used in another" line, and each contract that one part changed
-   against the others. Then steps 6 and 7 once for everything.
+   against the others. Then steps 7 and 8 once for everything.
 
 ## 2. Start from what is known
 
@@ -63,7 +63,13 @@ Follow [security.md](${CLAUDE_PLUGIN_ROOT}/references/security.md) for the chang
 this. `look:` lines are leads, not findings. Then look for wrong conditions, missing cases, and values that can be empty. Run the
 project's own tests for the affected paths if they can run here.
 
-## 6. Recorded logic
+## 6. Clean code and style
+
+Check the added lines against [craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md) and `.code-logic/style.md`: search the index for
+each new function, to find one that already did the job; the class it was put in; logic in a view; mixed naming or indentation; a new
+file off the language standard. These are findings, not taste. Code that was there before is not judged.
+
+## 7. Recorded logic
 
 - "this branch changes its lines": leave the entry. It describes the default branch until this is merged. Name it in the report.
 - "re-read, then accept" (the default branch is checked out): read the new code, correct the entry if needed, `logic accept ID`.
@@ -72,20 +78,20 @@ project's own tests for the affected paths if they can run here.
   the default branch. `WAITING LIST`: end the report
   with the question whether to record the merged rules now, once per conversation, and record them only after a yes.
 
-## 7. Report
+## 8. Report
 
 In the user's language, without empty sections. Never print a password, key or token; give its place only.
 
 1. Can it go in as it is?
 2. **Findings**, worst first: `file:line`, what happens and to whom, the fix. Mark those that were there before this change. Only what you
    traced from cause to effect and could not disprove.
-3. **Not sure**: at most five, one line each, with what would settle it. Drop the rest, and anything that is only taste.
+3. **Not sure**: at most five, one line each, with what would settle it. Drop the rest, and anything that is only taste. A breach of craft.md in the new code is not taste.
 4. **Try by hand**, if users can notice the change: 3 to 7 steps, each with who and where, what to do, and what should be seen. Take the main path, the
    most likely failure, one other place that shares the code, and each neighbour that must still be closed. End with: not yet checked by a
    person. Change that only after someone says they tried it. Tests passing or code read by you is not that.
 5. What was fixed, and what was not checked: files left out, and why callers came from text search if the index was not used.
 
-**Fix or report?** Take back your own edits that nobody asked for, and fix holes that your own edits in this conversation opened. Everything
+**Fix or report?** Take back your own edits that nobody asked for, and fix holes and craft.md breaches that your own edits in this conversation made. Everything
 else is reported, not changed: older problems, other people's code, anything that needs a decision.
 
 **deep**: only when the user asks for it. Also run the built-in `security-review` and `code-review` skills if this session has them, and merge the

@@ -31,6 +31,8 @@ with `git show origin/<default>:<path>` and use `logic accept ID --default` (ent
   Put first what is expensive to get wrong: money, access rights, personal data, irreversible actions, contracts between services.
   Then what is asked or changed often.
 
+- Write `style.md` as described in [craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md), "Conventions of a repository".
+
 Show the map to the user in a few lines, and start with the first domain without waiting.
 
 ## 3. One domain at a time

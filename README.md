@@ -1,7 +1,8 @@
 # Code Mate
 
 A Claude Code plugin that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
-keeps changes within what you asked for, and reviews the result, security included.
+writes clean code that reuses what is already there, keeps changes within what you asked for, and reviews the result,
+security included.
 
 It works with any language and any codebase. Claude replies in the language you write in.
 
@@ -14,7 +15,8 @@ It works with any language and any codebase. Claude replies in the language you 
 | `/code-mate:learn [area]` | Learn a codebase, or one area of it. Leave the area empty to start with a survey. |
 
 Day to day you need `ask` and `review`. Use `learn` once when you start on a codebase or a new area. Claude can also start them on
-its own when they fit. Before it edits code, Claude follows a fourth skill, `change`, which pins down what the request covers.
+its own when they fit. Before it writes or edits code, Claude follows a fourth skill, `change`, which pins down what the request covers,
+looks for code that already does the job, and picks the class that should own new code. The rules are in `references/craft.md`.
 You do not call that one yourself.
 
 `review` looks at your uncommitted changes. If there are none, it looks at the commits of the current branch. It starts from what was already
