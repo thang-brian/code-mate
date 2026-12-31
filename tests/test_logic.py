@@ -655,6 +655,50 @@ class Case(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('Warning: an existing store already exists above', out)
 
+    def test_handoff_auto_save_and_long_chat_notice(self):
+        d = self.make()
+        code, out = self.run_('handoff')
+        self.assertEqual(code, 0)
+        self.assertIn('No active handoff', out)
+
+        code, out = self.run_('handoff', '--note', 'Wait for PM confirmation')
+        self.assertEqual(code, 0)
+        self.assertIn('Saved handoff', out)
+        code, out = self.run_('handoff')
+        self.assertEqual(code, 0)
+        self.assertIn('Wait for PM confirmation', out)
+        self.assertEqual(self.run_('handoff', '--clear')[0], 0)
+        self.assertIn('No active handoff', self.run_('handoff')[1])
+
+        transcript = os.path.join(d, 'transcript.jsonl')
+        with open(transcript, 'w') as f:
+            f.write('x' * (301 * 1024))
+        conv = 'agy-handoff-' + os.path.basename(d)
+        self.write('import x\ndef limit():\n    n = 7\n    return n\nend = 1\n')
+        touch_ev = {'conversationId': conv, 'hookEventName': 'PostToolUse', 'toolCall': {'name': 'edit_file', 'args': {'Path': self.src}}}
+        self.assertEqual(self.run_('hook', 'touch', stdin=json.dumps(touch_ev), cwd='/')[0], 0)
+        stop_ev = {'conversationId': conv, 'hookEventName': 'Stop', 'terminationReason': 'NO_TOOL_CALL', 'fullyIdle': True,
+                   'continuationActive': False, 'transcriptPath': transcript, 'lastUserInput': 'Update limit to 7'}
+        code, out = self.run_('hook', 'stop', stdin=json.dumps(stop_ev), cwd='/')
+        self.assertEqual(code, 0)
+        res = json.loads(out)
+        self.assertEqual(res['decision'], 'continue')
+        self.assertIn('getting long', res['reason'])
+        self.assertIn('handoff', res['reason'])
+
+        code, hout = self.run_('handoff')
+        self.assertEqual(code, 0)
+        self.assertIn('Update limit to 7', hout)
+        self.assertIn('a.py', hout)
+        self.assertIn('PAY-01', hout)
+
+        self.write('import x\ndef limit():\n    n = 8\n    return n\nend = 1\n')
+        self.assertEqual(self.run_('hook', 'touch', stdin=json.dumps(touch_ev), cwd='/')[0], 0)
+        code, out2 = self.run_('hook', 'stop', stdin=json.dumps(stop_ev), cwd='/')
+        self.assertEqual(code, 0)
+        self.assertNotIn('getting long', json.loads(out2).get('reason', ''))
+        self.run_('handoff', '--clear')
+
 
 if __name__ == '__main__':
     unittest.main()

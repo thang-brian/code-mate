@@ -1,7 +1,7 @@
 # Code Mate
 
 [![Tests](https://github.com/thang-brian/code-mate/actions/workflows/test.yml/badge.svg)](https://github.com/thang-brian/code-mate/actions/workflows/test.yml)
-![Version](https://img.shields.io/badge/version-0.13.2-blue)
+![Version](https://img.shields.io/badge/version-0.14.0-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity-informational)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -189,6 +189,7 @@ You can use the script directly, for example in CI:
 python3 scripts/logic.py review --base origin/main   # exit code 1 if a closed place was opened outside the approved scope
 python3 scripts/logic.py check                       # which entries no longer match the code
 python3 scripts/logic.py health                      # summary of entry states, partial/unverified counts, and waiting rules
+python3 scripts/logic.py handoff                     # read or note the auto-saved branch handoff for a fresh chat
 python3 scripts/logic.py                             # all commands
 ```
 

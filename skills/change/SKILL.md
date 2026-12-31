@@ -9,6 +9,7 @@ user-invocable: false
 Request: $ARGUMENTS
 
 `logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"` (or `scripts/logic.py` two levels above this `SKILL.md` when `${CLAUDE_PLUGIN_ROOT}` is not set).
+Continuing work from an earlier chat? Run `logic handoff` first to load the auto-saved branch context (and `logic handoff --clear` when finished).
 Before writing code, read [craft.md](../../references/craft.md) once.
 
 **First rule: do what the request says, and nothing beyond it.** A clear request is carried out as written, without stopping to argue

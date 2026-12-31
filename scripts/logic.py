@@ -34,6 +34,8 @@ Never changes source code; init and accept write only inside .code-logic/.
                                everything to look at in the changed code: opened places, files outside the scope,
                                shared code, entries to re-read, and leads for a security check. Also writes the diff
                                to a temporary file. A large change gives a plan in parts first: then --part N for one
+  handoff [--note TEXT | --clear]
+                               read, append a note to, or clear the auto-saved session handoff for this repo/branch (stored in /tmp)
                                of them, --risk to keep only the risky files, --all for everything at once
 
 A text that only shifted to other lines is found again and its line numbers are corrected by
@@ -1483,6 +1485,93 @@ def hook_session(data):
     return data.get('session_id') or data.get('conversationId') or ''
 
 
+LONG_CHAT = 300 * 1024
+HANDOFF_TTL = 24 * 3600
+
+
+def git_root_and_branch(path):
+    target = os.path.abspath(path or '.')
+    if os.path.isfile(target):
+        target = os.path.dirname(target)
+    top = subprocess.run(['git', '-C', target, 'rev-parse', '--show-toplevel'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+    if not top:
+        return target, ''
+    branch = subprocess.run(['git', '-C', top, 'rev-parse', '--abbrev-ref', 'HEAD'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+    return top, branch
+
+
+def handoff_file(root, branch=''):
+    key = os.path.realpath(root) + '|' + (branch or '')
+    return os.path.join(tempfile.gettempdir(), 'code-mate-handoff-%s.json' % hashlib.sha256(key.encode()).hexdigest()[:16])
+
+
+def load_handoff(root, branch=''):
+    path = handoff_file(root, branch)
+    if not os.path.exists(path) or time.time() - os.path.getmtime(path) >= HANDOFF_TTL:
+        return None
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def save_handoff(root, branch='', request='', scope='', files=None, alerts=None, note=''):
+    cur = load_handoff(root, branch) or {'root': os.path.realpath(root), 'branch': branch, 'request': '', 'scope': '', 'files': [], 'alerts': [], 'notes': []}
+    if request:
+        cur['request'] = request
+    if scope:
+        cur['scope'] = scope
+    if files:
+        cur['files'] = sorted(set(cur.get('files', []) + list(files)))[:30]
+    if alerts:
+        seen = set(cur.get('alerts', []))
+        cur['alerts'] = (cur.get('alerts', []) + [a for a in alerts if a not in seen])[:10]
+    if note:
+        cur['notes'] = (cur.get('notes', []) + [note])[-10:]
+    cur['updated'] = time.time()
+    with open(handoff_file(root, branch), 'w', encoding='utf-8') as f:
+        json.dump(cur, f, ensure_ascii=False)
+
+
+def cmd_handoff(root, args):
+    top, branch = git_root_and_branch(root)
+    if '--clear' in args:
+        path = handoff_file(top, branch)
+        if os.path.exists(path):
+            os.remove(path)
+        print('Cleared handoff.')
+        return 0
+    note = ''
+    if '--note' in args:
+        i = args.index('--note')
+        note = ' '.join(args[i + 1:]).strip()
+    elif args:
+        note = ' '.join(args).strip()
+    if note:
+        out = subprocess.run(['git', '-C', top, 'status', '--porcelain'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+        mod = [line[3:].strip().split(' -> ')[-1] for line in out.splitlines() if len(line) > 3][:30]
+        save_handoff(top, branch, files=mod, note=note)
+        print('Saved handoff for %s.' % (branch or top))
+        return 0
+    h = load_handoff(top, branch)
+    if not h:
+        print('No active handoff for this branch.')
+        return 0
+    print('handoff: %s (%s)' % (h.get('branch') or '(no git branch)', h.get('root', top)))
+    if h.get('request'):
+        print('request: %s' % h['request'])
+    if h.get('scope'):
+        print('scope: %s' % h['scope'])
+    if h.get('files'):
+        print('files: %s' % ', '.join(h['files']))
+    if h.get('alerts'):
+        print('alerts: %s' % '; '.join(h['alerts']))
+    if h.get('notes'):
+        print('notes: %s' % ' | '.join(h['notes']))
+    return 0
+
+
 def session_file(data, ext):
     return os.path.join(tempfile.gettempdir(), 'code-mate-%s.%s' % (re.sub(r'\W', '', str(hook_session(data)))[:64], ext))
 
@@ -1583,10 +1672,16 @@ def hook_stop(data):
     agy = is_agy(data)
     silent = lambda: print('{}') if agy else None
     queue, memo = session_file(data, 'touched'), session_file(data, 'json')
-    if (data.get('stop_hook_active') or data.get('continuationActive')
-            or data.get('fullyIdle') is False
-            or (agy and data.get('terminationReason') not in (None, '', 'NO_TOOL_CALL'))
-            or not os.path.exists(queue)):
+    stopped_early = (data.get('stop_hook_active') or data.get('continuationActive')
+                     or data.get('fullyIdle') is False
+                     or (agy and data.get('terminationReason') not in (None, '', 'NO_TOOL_CALL')))
+    transcript = data.get('transcript_path') or data.get('transcriptPath')
+    tsize = os.path.getsize(transcript) if transcript and os.path.isfile(transcript) else 0
+    req = (data.get('lastUserInput') or '')[:200]
+    if stopped_early or not os.path.exists(queue):
+        if not stopped_early and tsize >= LONG_CHAT and data.get('cwd'):
+            top, branch = git_root_and_branch(data['cwd'])
+            save_handoff(top, branch, request=req)
         silent()
         return
     if any(x.get('type') in ('subagent', 'workflow') for x in data.get('background_tasks') or []):
@@ -1632,6 +1727,9 @@ def hook_stop(data):
             name = d + '|' + f
             if CODE.search(f) and not NOT_LOGIC.search(f) and st.read(f) is not None and name not in told['files'] and not main.aside(f) and edited(st, f) >= 15:
                 fresh.append((name, f))
+        top, branch = git_root_and_branch(st.root)
+        sc = load_scope(st, hook_session(data)) or {}
+        save_handoff(top, branch, request=req, scope=sc.get('request', ''), files=sorted(files), alerts=[x[1] for x in (common + ahead + stale)[:10]])
     if fresh and not (stale or ahead or common):
         if told.get('nudged'):  # on its own this reminder comes once in a session
             fresh = []
@@ -1639,6 +1737,11 @@ def hook_stop(data):
     told['entries'] += [x[0] for x in stale + ahead]
     told['files'] += [x[0] for x in fresh]
     told['shared'] += [x[0] for x in common]
+    if (stale or ahead or fresh or common) and tsize >= LONG_CHAT and not told.get('long_chat'):
+        told['long_chat'] = True
+        long_note = ' This conversation is getting long (%d KB); a handoff was auto-saved for this branch — open a fresh chat and run `logic.py handoff` to continue cheaply.' % (tsize // 1024)
+    else:
+        long_note = ''
     with open(memo, 'w', encoding='utf-8') as f:
         json.dump(told, f)
     if not stale and not ahead and not fresh and not common:
@@ -1654,7 +1757,7 @@ def hook_stop(data):
         text += ' Recorded logic whose source lines changed: %s. If the change is finished, use the `review` (`code-mate:review`) skill to re-read these entries and bring them up to date.' % more(stale, 8)
     if fresh:
         text += ' Edited files that no entry covers: %s. Record an entry only if this work revealed a business rule that would be costly to guess wrong, marked partial unless its whole flow was traced. Otherwise record nothing.' % more(fresh, 8)
-    text += ' If the work is still in progress or waits for the user, leave this for later and just end the turn.'
+    text += long_note + ' If the work is still in progress or waits for the user, leave this for later and just end the turn.'
     if agy:
         print(json.dumps({'decision': 'continue', 'reason': text}, ensure_ascii=False))
     else:
@@ -1795,6 +1898,8 @@ def main():
         return cmd_hook(args)
     if name == 'init':
         return cmd_init(args)
+    if name == 'handoff':
+        return cmd_handoff(os.getcwd(), args)
     if name not in cmds or (name in ('find', 'show', 'file', 'accept') and not args):
         print(__doc__)
         return 2

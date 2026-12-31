@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-31
+
+### Added
+- Zero-token auto-handoff in `scripts/logic.py`: `hook_stop` automatically saves a compact branch-scoped handoff in `/tmp` (request, approved scope, edited files, alerts) when files are edited or when the conversation transcript reaches 300 KB.
+- `logic.py handoff [--note TEXT | --clear]` command (and `test_handoff_auto_save_and_long_chat_notice` unit test) to resume work in a fresh chat with minimal token overhead.
+- One-time long-chat notice in `hook_stop` when the conversation transcript reaches 300 KB and a `Stop` summary is emitted.
+- `skills/change/SKILL.md`: instruction to check `logic handoff` when continuing from an earlier chat.
+
 ## [0.13.2] - 2026-12-31
 
 ### Changed
