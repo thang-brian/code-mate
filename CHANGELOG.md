@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.12.0] - 2026-12-31
+
+### Added
+- Full Antigravity plugin support (`plugin.json`, root `hooks.json`, `assets/logo.svg`).
+- Dual-protocol hook handling in `scripts/logic.py` for both Claude Code and Antigravity (`edit_file`, `write_file`, `replace_file_content`, `multi_replace_file_content`, `write_to_file`, `run_command`, `grep_search`, `mcp_codebase-memory-mcp_*`).
+- Antigravity hook unit tests (`test_antigravity_closed_places`, `test_antigravity_stop_and_touch`, `test_antigravity_search_guard`) in `tests/test_logic.py`.
+- Antigravity installation and validation instructions in `README.md`.
+
+### Changed
+- Converted skill and reference links (`skills/*/SKILL.md`, `references/behaviour.md`) to portable relative paths.
+- Added `GEMINI.md` support alongside `CLAUDE.md` and `AGENTS.md` in `skills/learn/SKILL.md` and `references/craft.md`.
+- Added Antigravity `research` subagent (tier `flash`) and `security-audit` / `code-reviewer` fallbacks in `skills/review/SKILL.md` and `scripts/logic.py`.
+
+## [0.11.3] - 2026-12-31
+
+### Added
+- Claude Code plugin with `.code-logic/` hash-tracked business logic store (`lock.json`, `waiting.md`).
+- `codebase-memory-mcp` search-first guard (`hook_search`).
+- Independent second reader verification (`[VERIFIED]`) for rules about money, access rights, and accounts.
+- Closed-place scope guard (`closed.md`, `keep:`, `scope`) and end-of-turn shared-code summary (`Stop` hook).
+- Input behaviour diff analysis (`references/behaviour.md`) and code style/craft checks (`references/craft.md`).
+- Token optimization for `find --read`, `review` batching, and subagent delegation.

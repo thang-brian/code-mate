@@ -1,10 +1,22 @@
 # Code Mate
 
+[![Tests](https://github.com/thang-brian/code-mate/actions/workflows/test.yml/badge.svg)](https://github.com/thang-brian/code-mate/actions/workflows/test.yml)
+![Version](https://img.shields.io/badge/version-0.12.0-blue)
+![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity-informational)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A plugin for Claude Code and Antigravity that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
 writes clean code that reuses what is already there, keeps changes within what you asked for, and reviews the result,
 security included.
 
-It works with any language and any codebase. Claude replies in the language you write in.
+It works with any language and any codebase. The agent replies in the language you write in.
+
+### Why Code Mate?
+
+- **Hash-tracked business logic (`.code-logic/` + `lock.json`)**: Rules stay tied to exact source lines on the default branch and flag when code drifts.
+- **Strict scope & closed-place guard**: `PreToolUse` and `Stop` hooks prevent accidentally reopening disabled features (`closed.md`) or silently altering shared code.
+- **Independent second reader (`[VERIFIED]`)**: High-risk rules (money, access rights, accounts) are cross-checked by a fresh read-only agent without seeing the recorded answer.
+- **Low token overhead**: Minimal baseline context (~406 tokens), `codebase-memory-mcp` index-first search guard, and zero external Python dependencies.
 
 ## Commands
 
@@ -189,4 +201,4 @@ agy plugin validate .
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) · [Changelog](CHANGELOG.md)
