@@ -12,7 +12,7 @@ Target: $ARGUMENTS
 
 **Keep it cheap.** Every call reads the whole conversation again, so few large calls cost less than many small ones. Send
 independent calls together. Do not open a file when the diff, an entry or the index answers the question. A few local lines need
-steps 1, 2, 5, 6 and 8 and a short answer.
+steps 1, 2, 4, 5, 6 and 8 and a short answer.
 
 **Long conversation already** (many files read or edited here), and more than a few changed lines: do not run steps 1 to 7 here. Give them to one
 `code-mate:reader`, with the brief below, and do step 8 from its report. A fresh context is far cheaper and has not talked itself into the change.
@@ -20,6 +20,9 @@ steps 1, 2, 5, 6 and 8 and a short answer.
 **Brief** for a `code-mate:reader`: the path of this file, the plugin folder `${CLAUDE_PLUGIN_ROOT}`, the repository, the request and agreed scope in the user's words, the exact `logic review` command, which steps,
 "change no files, record nothing, return at most 30 lines: findings and doubts with `file:line`, changed contracts (functions, columns, request fields, session keys,
 constants), entries to correct". If that agent does not exist or cannot reach the code, use any fresh subagent. Then record entries (step 7) yourself.
+
+**First question: does the change do what the request says, and nothing beyond it?** Do not judge whether a clear request is right.
+Where it goes against an earlier task or rule, that is one line in the report, not a finding against the change.
 
 ## 1. Collect
 
@@ -55,7 +58,10 @@ Then say for each user of the changed code whether it behaves the same.
 ## 4. Beyond the request?
 
 Every changed block must answer to something the user asked for. `OPENED OUTSIDE THE SCOPE` is an error; `OPENED, no scope agreed` is a
-question for the report. Look also for what no mark shows: a route, API or direct link that is now reachable, a default that changed for everyone.
+question for the report. Ask it of each added or changed condition, not only of each block: what is it for, and which words of the
+request need it? A condition that covers more values than the request names is a finding. If an input now gets a different result,
+check it against [behaviour.md](${CLAUDE_PLUGIN_ROOT}/references/behaviour.md): the other places that read it, and the task that
+set the old result. Look also for what no mark shows: a route, API or direct link that is now reachable, a default that changed for everyone.
 
 ## 5. Security and correctness
 
@@ -82,12 +88,13 @@ file off the language standard. These are findings, not taste. Code that was the
 
 In the user's language, without empty sections. Never print a password, key or token; give its place only.
 
-1. Can it go in as it is?
+1. Does it do what was asked and nothing more? Then: can it go in as it is?
 2. **Findings**, worst first: `file:line`, what happens and to whom, the fix. Mark those that were there before this change. Only what you
    traced from cause to effect and could not disprove.
 3. **Not sure**: at most five, one line each, with what would settle it. Drop the rest, and anything that is only taste. A breach of craft.md in the new code is not taste.
 4. **Try by hand**, if users can notice the change: 3 to 7 steps, each with who and where, what to do, and what should be seen. Take the main path, the
-   most likely failure, one other place that shares the code, and each neighbour that must still be closed. End with: not yet checked by a
+   most likely failure, one other place that shares the code, and each neighbour that must still be closed. What should be seen comes
+   from the request or an existing rule, never from the new code alone: mark a result that nobody decided as "not confirmed". End with: not yet checked by a
    person. Change that only after someone says they tried it. Tests passing or code read by you is not that.
 5. What was fixed, and what was not checked: files left out, and why callers came from text search if the index was not used.
 

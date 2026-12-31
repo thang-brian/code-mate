@@ -105,6 +105,10 @@ works on such an entry again.
 Code is often closed on purpose: a hidden button, a page behind a flag. One request to reopen something can easily reopen
 its neighbours, because they share a function or a marker.
 
+- Every added or changed condition has to answer what it is for and which words of the request need it, in small edits too.
+- When an input would get a different result than today (status code, redirect, default value), Claude first reads every place
+  that handles it and the tasks behind them. A clear request is done as written, with a line about what it goes against. Claude
+  asks only when the words are too vague to tell what belongs to the request, and changes nothing you did not ask for.
 - List the markers your code uses in `.code-logic/closed.md`. `learn` looks for them too.
 - When Claude is about to change such a place, you are asked first. For a request to reopen something, you approve the list of
   places once. Everything outside the list still needs your answer.

@@ -11,16 +11,31 @@ Request: $ARGUMENTS
 `logic` below means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"`.
 Before writing code, read [craft.md](${CLAUDE_PLUGIN_ROOT}/references/craft.md) once.
 
-**Small and local?** One place, nothing closed on purpose, no function, setting or template that others use: make the edit in the
-style of the file and skip the rest. New logic, a new function or a new file is never small.
+**First rule: do what the request says, and nothing beyond it.** A clear request is carried out as written, without stopping to argue
+whether it is right: whoever wrote it answers for that. If it goes against an earlier task or rule, still do it and say so in one
+line. Ask only when the request is vague, so that you would have to guess whether something belongs to it.
 
-1. **Pin down the request** in three lines: what changes, for whom and on which pages, what stays as it is.
+**Every change, however small.** Before writing each condition or branch that you add or change, answer:
+
+1. What is it for, and which words of the request need it?
+2. Is it inside what has to change? If you cannot point to the words, leave it out. If the words can be read both ways, ask.
+
+Write the narrowest condition that meets the request. "404 for pages past the last one" needs `page > last`, not also `page < 1`.
+
+**Small and local?** One place, nothing closed on purpose, no function, setting or template that others use: make the edit in the
+style of the file and skip the rest. New logic, a new function or a new file is never small. Neither is a change in what an input
+gets back: a status code, redirect, rejection, default value or indexing rule.
+
+1. **Pin down the request** in three lines: what changes, for whom and on which pages, what stays as it is. Turn a vague word such as
+   "invalid" or "empty" into the values it means.
 2. **List what is closed.** `logic closed <words>`, with the words of the request and the code's own. Then `logic find <topic>`.
    Judge each place by the reason in its mark, not by the function or link it uses:
    - the request names it: in scope
    - same mark, same function or same link, but another feature, page or user type: **stays closed**
    - unclear: ask the user, with the list. One question for all of them. Do not open it meanwhile.
    For a bug, first find the line that causes it and check that it explains every symptom. A fix that does not help is taken back, not built upon.
+   **Does an input that gets a result today get a different one?** Then follow
+   [behaviour.md](${CLAUDE_PLUGIN_ROOT}/references/behaviour.md) before editing. Otherwise skip it.
 3. **List who shares the code** you are about to change: with the index first (`query_graph` or `trace_path`), then `git grep` for
    settings, templates, styles and scripts, and `logic file <path>:<line>` for recorded rules the edit would break. Stored data or a request
    format: find every other reader and writer. If a rule would break and that was not the request, ask before editing ([research.md](${CLAUDE_PLUGIN_ROOT}/references/research.md)).
@@ -45,5 +60,5 @@ style of the file and skip the rest. New logic, a new function or a new file is 
 
 **Report**, in the user's language and in this order: what was changed (`file:line`); what existing code it reuses, and why new code
 sits where it does; what looks related and was left closed; what shared code was touched
-and why the others are unaffected; what was not checked. If the user says that something is closed on purpose and the code
+and why the others are unaffected; what was not checked; after behaviour.md, its table and the rows nobody has confirmed. If the user says that something is closed on purpose and the code
 does not show it, record it (`keep:` in [entry-format.md](${CLAUDE_PLUGIN_ROOT}/references/entry-format.md)).
