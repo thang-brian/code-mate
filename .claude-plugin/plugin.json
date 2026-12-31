@@ -3,6 +3,7 @@
   "displayName": "Code Mate",
   "version": "0.13.1",
   "license": "MIT",
+  "icon": "./assets/logo.svg",
   "author": {
     "name": "thang-brian",
     "url": "https://github.com/thang-brian"
