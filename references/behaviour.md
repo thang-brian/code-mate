@@ -9,6 +9,11 @@ indexing rule. This finds what is inside the request and what to mention. It is 
   canonical and redirects, pagination, sitemap, links that produce it.
 - For the lines that decide its result: `git blame`, or `git log -L<start>,<end>:<path>` when the last commit only reformatted them.
   Read the task or ticket named in the commit message to learn why. No task named, or it cannot be read: say the reason is unknown.
+- **No usable history** (a new or imported repository, or blame stops at the first commit): the code as it runs today is the basis.
+  Read the other places above, its tests and comments. If `map.md` names an older repository for this one, search its history for the
+  same code (`git log -S'<text>'`, since paths and line numbers may differ).
+- Report the two apart: "the code does this" (`file:line`) is a fact, "why" is unknown unless a task, comment or test says so. Never
+  make up a reason. Missing history is not a reason to stop or to ask.
 
 ## 2. Write the table
 

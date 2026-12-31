@@ -14,6 +14,9 @@
 
 It belongs to the codebase, not to the plugin. Whether to commit it is the user's choice.
 
+When a repository was started again without its history, `map.md` can say where the older one is, one line each:
+`history: <repository> continues <path of the older repository>`. Add it when the user names that repository.
+
 ## Terms
 
 One group per line in `terms.md`, joined by ` = `: `- invoice = bill = 請求書`. `find` treats the words of a group as equal and
