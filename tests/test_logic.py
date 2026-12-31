@@ -603,11 +603,11 @@ class Case(unittest.TestCase):
         self.assertIn('mcp_codebase-memory-mcp_*', res['reason'])
         self.assertIn('buy_count', res['reason'])
         self.assertEqual(call('ag1', 'run_command', CommandLine='git grep -n buy_count -- app'), {})
-        res_grep = call('ag2', 'grep_search', Query='buy_count', SearchPath=self.root)
+        res_grep = call('ag2', 'grep_search', Query='buy_count', SearchPath='src')
         self.assertEqual(res_grep['decision'], 'deny')
-        self.assertEqual(call('ag3', 'grep_search', Query='x', SearchPath=self.root, Includes=['*.md']), {})
+        self.assertEqual(call('ag3', 'grep_search', Query='x', SearchPath='src', Includes=['*.md']), {})
         self.assertEqual(call('ag4', 'mcp_codebase-memory-mcp_search_graph', project='p'), {})
-        self.assertEqual(call('ag4', 'grep_search', Query='x', SearchPath=self.root), {})
+        self.assertEqual(call('ag4', 'grep_search', Query='x', SearchPath='src'), {})
 
 
 if __name__ == '__main__':
