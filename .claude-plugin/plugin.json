@@ -3,5 +3,10 @@
   "displayName": "Code Mate",
   "version": "0.13.1",
   "license": "MIT",
+  "author": {
+    "name": "thang-brian",
+    "url": "https://github.com/thang-brian"
+  },
+  "repository": "https://github.com/thang-brian/code-mate",
   "description": "Research any codebase through its code index, learn its business logic as entries tied to exact source lines, have a second reader check the ones about money and access, flag which entries to re-read when the code changes, write clean code that reuses what exists, keep changes within the request, and review finished code for scope, side effects and security."
 }

@@ -1,5 +1,6 @@
 {
   "name": "code-mate",
+  "description": "A maintenance teammate plugin for Claude Code and Antigravity: hash-tracked codebase logic, strict scope guard, and security review.",
   "owner": {
     "name": "Code Mate contributors"
   },
