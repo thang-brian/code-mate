@@ -1,7 +1,7 @@
 # Code Mate
 
 [![Tests](https://github.com/thang-brian/code-mate/actions/workflows/test.yml/badge.svg)](https://github.com/thang-brian/code-mate/actions/workflows/test.yml)
-![Version](https://img.shields.io/badge/version-0.16.0-blue)
+![Version](https://img.shields.io/badge/version-0.17.0-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity%20%7C%20Codex-informational)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 

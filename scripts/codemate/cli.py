@@ -46,6 +46,9 @@ Never changes source code; init and accept write only inside .code-logic/.
   handoff [--note TEXT | --clear]
                                read, append a note to, or clear the auto-saved session handoff for this repo/branch (stored in /tmp)
   secrets [PATH...] [--all]    scan files locally for hardcoded secrets (dummy/env values filtered, raw values redacted as <REDACTED:len=N>)
+  context [PROMPT...] [--session ID]
+                               load compact context (branch, handoff, matching terms, top rules, closed warnings; works without .code-logic/)
+  doctor                       check python, git, entrypoint, codebase-memory-mcp, nested stores, and .code-logic/logic.py version
 
 A text that only shifted to other lines is found again and its line numbers are corrected by
 show, file, check and diff: nobody has to re-read it.
@@ -80,6 +83,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if name == 'secrets':
         from .secrets import cmd_secrets
         return cmd_secrets(os.getcwd(), args)
+    if name == 'context':
+        from .context import cmd_context
+        return cmd_context(os.getcwd(), args)
+    if name == 'doctor':
+        from .doctor import cmd_doctor
+        return cmd_doctor(os.getcwd(), args)
     handler = _load_store_cmd(name)
     if handler is None or (name in ('find', 'show', 'file', 'accept') and not args):
         print(USAGE)

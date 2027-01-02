@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 STORE = '.code-logic'
+VERSION = '0.17.0'
 SRC = re.compile(r'^\s*[-*] `([^`]+):(\d+)-(\d+)`(.*)$')
 VERIFY = re.compile(r'^\s*verify:\s*(.+)$', re.I)
 KEEP = re.compile(r'^\s*keep:\s*(.+)$', re.I)

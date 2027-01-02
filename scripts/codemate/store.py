@@ -4,6 +4,7 @@ from __future__ import annotations
 import collections
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -354,6 +355,60 @@ def wanted(st: Store, query: str) -> List[List[str]]:
                 out.append(g)
     # Lone hiragana left between Japanese terms are particles and endings.
     return out + [[w] for w in rest.split() if not (out and re.match('^[\u3040-\u309f]+$', w))]
+
+
+RankedEntry = Tuple[int, bool, float, str, EntryDict]
+
+
+def rank_entries(
+    st: Store,
+    query: str,
+    extra_texts: Sequence[str] = (),
+) -> Tuple[List[List[str]], List[RankedEntry], List[RankedEntry]]:
+    """Rank entries using corpus-driven zero-DF filtering, IDF weighting, and bigram bonus.
+
+    Returns (active_words, full_matches, all_rows) where active_words are query groups
+    occurring at least once in entries, notes, or extra_texts (e.g. waiting rules).
+    """
+    words = wanted(st, query)
+    if not words:
+        return [], [], []
+    entry_texts = [(e, plain(e['title'] + ' ' + e['id']), plain('\n'.join(e['lines']))) for e in st.entries]
+    note_texts = [plain(n[2]) for n in st.notes]
+    extra_plain = [plain(t) for t in extra_texts]
+
+    entry_df: List[int] = []
+    corpus_df: List[int] = []
+    for g in words:
+        edf = sum(1 for _, _, text in entry_texts if any(w in text for w in g))
+        ndf = sum(1 for nt in note_texts if any(w in nt for w in g))
+        xdf = sum(1 for xt in extra_plain if any(w in xt for w in g))
+        entry_df.append(edf)
+        corpus_df.append(edf + ndf + xdf)
+
+    active_words = [g for idx, g in enumerate(words) if corpus_df[idx] > 0]
+    entry_active = [(idx, g, entry_df[idx]) for idx, g in enumerate(words) if entry_df[idx] > 0]
+    if not entry_active:
+        return active_words, [], []
+
+    n_docs = max(len(st.entries), 1)
+    toks = plain(query).split()
+    bigrams = ['%s %s' % (toks[i], toks[i + 1]) for i in range(len(toks) - 1)]
+    rows: List[RankedEntry] = []
+    for e, title, text in entry_texts:
+        got = [(idx, g, df_val) for idx, g, df_val in entry_active if any(w in text for w in g)]
+        if not got:
+            continue
+        idf_score = sum(
+            (math.log((n_docs + 1.0) / (df_val + 1.0)) + 1.0)
+            * max(10.0 * (w in title) + min(text.count(w), 5) for w in g)
+            for _, g, df_val in got
+        )
+        bigram_bonus = sum((8.0 if bg in title else 3.0) for bg in bigrams if bg in text)
+        rows.append((-len(got), e['partial'], -(idf_score + bigram_bonus), e['id'], e))
+    rows.sort(key=lambda r: r[:4])
+    full = [r for r in rows if -r[0] == len(entry_active)]
+    return active_words, full, rows
 
 
 def followed(st: Store, entries: Sequence[EntryDict]) -> None:

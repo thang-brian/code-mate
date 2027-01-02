@@ -7,13 +7,13 @@ import re
 import subprocess
 import sys
 import tempfile
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .constants import SRC, STORE, VERIFY
 from .git_ops import DefaultBranch, remind, waiting
 from .models import EntryDict, FileReviewDict, ScopeDict
-from .scope import CONFIG, DEFINES, KEYED, UNSHARED, allowed, load_scope, opened, tell
-from .secrets import redact_line, secret_match
+from .scope import CONFIG, CONTROL_WORDS, DEFINES, KEYED, METHOD_DEF, UNSHARED, allowed, load_scope, opened, tell
+from .secrets import load_secret_ignores, redact_line, secret_match
 from .store import Store, here_repos, label, take
 
 INPUT = (
@@ -103,21 +103,28 @@ def changed_names(
             continue
         m_def = DEFINES.search(old[i])
         got = [x for x in m_def.groups() if x] if m_def else []
+        m_meth = METHOD_DEF.match(old[i])
+        if m_meth and m_meth.group(1) not in CONTROL_WORDS:
+            got.append(m_meth.group(1))
         if CONFIG.search(path):
             m_key = KEYED.match(old[i])
             if m_key:
                 got.append(m_key.group(1))
         depth = len(old[i]) - len(old[i].lstrip()) if old[i].strip() else 999
         for j in range(i - 1, -1, -1):
-            m = re.search(r'\b(?:function|def|func|fn)\s+&?(\w+)', old[j])
+            m = re.search(r'\b(?:function|def|func|fn)\s+(?:\([^)]+\)\s*)?&?(\w+)', old[j])
             if m and len(old[j]) - len(old[j].lstrip()) < depth:
                 got.append(m.group(1))
+                break
+            mm = METHOD_DEF.match(old[j])
+            if mm and mm.group(1) not in CONTROL_WORDS and len(old[j]) - len(old[j].lstrip()) < depth:
+                got.append(mm.group(1))
                 break
         names += [x for x in got if x not in names and len(x) > 4 and x not in UNSHARED]
     stem = '/'.join(re.sub(r'\.\w+(\.\w+)?$', '', path).split('/')[-2:])
     if re.search(r'(^|/)(views?|templates?|partials?|components?|layouts?|includes?|shared|common)/', path, re.I) and '/' in stem:
         names.append(stem)
-    return names[:8]
+    return names[:12]
 
 
 def who_uses(st: Store, repo: str, names: Sequence[str], timeout: float) -> Optional[Dict[str, List[Tuple[str, str]]]]:
@@ -178,6 +185,7 @@ def leads(
     old: Optional[List[str]] = None,
     new: Optional[List[str]] = None,
     opcodes: Optional[Opcodes] = None,
+    extra_ignore: Sequence[Tuple[bool, Any]] = (),
 ) -> List[str]:
     """Changed lines that often carry a hole -> [text]. Hints for a reader, not findings. A secret is never printed."""
     if NO_REVIEW.search(path):
@@ -193,7 +201,7 @@ def leads(
             t = new[i].strip()
             if not t or t in was:
                 continue
-            if secret_match(t):
+            if secret_match(t, extra_ignore=extra_ignore):
                 out.append((0, '%d possible secret (text not shown)' % (i + 1)))
             elif not prose and not re.match(r'(//|#|\*|/\*|<!--)', t):
                 kind = next((n for n, (_, rx) in enumerate(LEADS) if rx.search(t)), None)
@@ -201,7 +209,7 @@ def leads(
                     out.append((kind + 1, '%d %s: %s' % (i + 1, LEADS[kind][0], t[:120])))
         for i in range(a, b) if tag in ('delete', 'replace') and not prose else ():
             t = old[i].strip()
-            if t and t not in now and GUARD.search(t) and not secret_match(t) and not re.match(r'(//|#|\*|/\*|<!--)', t):
+            if t and t not in now and GUARD.search(t) and not secret_match(t, extra_ignore=extra_ignore) and not re.match(r'(//|#|\*|/\*|<!--)', t):
                 out.append((0.5, '%s a check was removed or changed (old line %d): %s' % (min(c + 1, len(new)), i + 1, t[:120])))
     rows: List[str] = []
     for k in sorted(set(k for k, _ in out)):
@@ -240,6 +248,7 @@ def changed_files(st: Store, r: str, base: str, session_scope: Optional[ScopeDic
     files: List[FileReviewDict] = []
     sc = session_scope
     touched_paths: Set[str] = set()
+    ignores = load_secret_ignores(st.root)
     for f in sorted(set(x for x in out.split('\n') if x) | added):
         path = os.path.normpath(os.path.join(r, f))
         if path.startswith(STORE + os.sep):
@@ -285,7 +294,7 @@ def changed_files(st: Store, r: str, base: str, session_scope: Optional[ScopeDic
         if not os.path.exists(full) and x['lines'] > 40:
             x['gone'], x['lines'] = x['lines'], 1  # deleted: its text is not printed, so it does not count
         x['names'] = changed_names(path, before, after, old=old_lines, opcodes=opcodes) if before else []
-        x['rows'] += leads(path, before, after, old=old_lines, new=new_lines, opcodes=opcodes)
+        x['rows'] += leads(path, before, after, old=old_lines, new=new_lines, opcodes=opcodes, extra_ignore=ignores)
         touched_paths.add(path)
 
     # Batch-follow shifted entries once across all changed files in this repo.
@@ -354,10 +363,11 @@ def print_diff(st: Store, files: Sequence[FileReviewDict], session: str, name: s
         if x['new']:
             text.append('new file: %s\n' % x['path'] + '\n'.join('+' + y for y in st.read(x['path']) or []) + '\n')
     lines: List[str] = []
+    ignores = load_secret_ignores(st.root)
     for y in ''.join(text).split('\n'):
         if y.startswith(('index ', 'old mode', 'new mode')) or re.match(r'--- (a/|/dev/null)', y):
             continue
-        lines.append(redact_line(y)[:400] if secret_match(y) else y if len(y) <= 400 else y[:400] + ' ... (cut)')
+        lines.append(redact_line(y)[:400] if secret_match(y, extra_ignore=ignores) else y if len(y) <= 400 else y[:400] + ' ... (cut)')
     for x in files:
         if x['gone']:
             lines.append('deleted: %s (%d lines; read with git show %s:./%s)' % (x['path'], x['gone'], x['base'][:12], x['file']))
@@ -406,6 +416,68 @@ def show_plan(files: Sequence[FileReviewDict], chosen: Sequence[FileReviewDict],
         items = list(cross.items())
         suffix = ' and %d more' % (len(items) - 20) if len(items) > 20 else ''
         print('changed in one part and used in another: ' + '; '.join('`%s` %s' % y for y in items[:20]) + suffix)
+
+
+def style_test_cmd(st: Store) -> Optional[str]:
+    style = os.path.join(st.dir, 'style.md')
+    if not os.path.isfile(style):
+        return None
+    try:
+        with open(style, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                s = line.strip()
+                if s.lower().startswith('test:'):
+                    val = s[5:].strip()
+                    return val or None
+    except OSError:
+        return None
+    return None
+
+
+def suggest_tests(st: Store, paths: Sequence[str]) -> Tuple[Optional[str], List[str]]:
+    """Suggest matching test files and style.md test command for changed source files."""
+    found: List[str] = []
+    seen: Set[str] = set()
+    for raw in paths:
+        norm = os.path.normpath(raw)
+        base_dir = os.path.dirname(norm)
+        filename = os.path.basename(norm)
+        stem, ext = os.path.splitext(filename)
+        ext_l = ext.lower()
+        cands: List[str] = []
+        if ext_l == '.py':
+            if not filename.startswith('test_') and not filename.endswith('_test.py'):
+                cands = [
+                    os.path.join(base_dir, 'test_%s.py' % stem),
+                    os.path.join(base_dir, '%s_test.py' % stem),
+                    os.path.join('tests', 'test_%s.py' % stem),
+                    os.path.join('tests', '%s_test.py' % stem),
+                ]
+        elif ext_l in ('.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs'):
+            if not re.search(r'[._-](test|spec)$', stem, re.I):
+                cands = [
+                    os.path.join(base_dir, '%s.test%s' % (stem, ext)),
+                    os.path.join(base_dir, '%s.spec%s' % (stem, ext)),
+                    os.path.join(base_dir, '__tests__', '%s.test%s' % (stem, ext)),
+                    os.path.join(base_dir, '__tests__', '%s.spec%s' % (stem, ext)),
+                ]
+        elif ext_l == '.php':
+            if not stem.endswith('Test'):
+                cap = stem[:1].upper() + stem[1:]
+                cands = [
+                    os.path.join(base_dir, '%sTest.php' % cap),
+                    os.path.join('tests', '%sTest.php' % cap),
+                    os.path.join('tests', 'Unit', '%sTest.php' % cap),
+                ]
+        elif ext_l == '.go':
+            if not stem.endswith('_test'):
+                cands = [os.path.join(base_dir, '%s_test.go' % stem)]
+        for cand in cands:
+            rel = os.path.normpath(cand)
+            if rel not in seen and os.path.isfile(os.path.join(st.root, rel)):
+                seen.add(rel)
+                found.append(rel)
+    return style_test_cmd(st), sorted(found)[:10]
 
 
 def cmd_review(st: Store, args: Sequence[str]) -> int:
@@ -491,5 +563,13 @@ def cmd_review(st: Store, args: Sequence[str]) -> int:
         print_diff(st, chosen, session, '-part' + number if number else '')
     if len(chosen) < len(read):
         print('%d of %d changed files are in this selection.' % (len(chosen), len(read)))
+    test_cmd, test_files = suggest_tests(st, [x['path'] for x in chosen])
+    if test_cmd or test_files:
+        hint_parts: List[str] = []
+        if test_files:
+            hint_parts.append(', '.join(test_files))
+        if test_cmd:
+            hint_parts.append('style.md: %s' % test_cmd)
+        print('tests to run: %s' % ' | '.join(hint_parts))
     print('%d changed files, %d findings outside the scope. `look` lines are leads for the security check, not findings; a file without one still has to be read.' % (len(files), bad))
     return 1 if bad else 0

@@ -16,12 +16,21 @@ from .models import ClosedPlace, ScopeDict
 from .store import Store, here_repos, plain, take, wanted, write
 
 DEFINES = re.compile(
-    r"\b(?:function|def|func|fn|class|trait|interface)\s+&?(\w+)"
+    r"\b(?:function|def|func|fn|class|trait|interface)\s+(?:\([^)]+\)\s*)?&?(\w+)"
     r"|\bdefine\(\s*['\"](\w+)"
+    r"|^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>"
     r"|^\s{0,4}(?:export\s+)?(?:const|let|var)\s+(\w+)\s*="
     r"|\b(\w+)\s*[:=]\s*(?:async\s+)?function\b"
     r"|^\s*(?:const|static)\s+(\w+)\s*="
 )
+METHOD_DEF = re.compile(
+    r"^\s*(?:(?:public|private|protected|internal|static|async|override|final|abstract|virtual|readonly|export)\s+)*"
+    r"(?:[\w<>\[\]?|]+\s+)?([A-Za-z_]\w*)\s*\([^;]*\)\s*(?::\s*[\w<>\[\]|?,\s]+)?\s*\{"
+)
+CONTROL_WORDS = frozenset({
+    'if', 'for', 'foreach', 'while', 'switch', 'catch', 'return', 'else', 'try',
+    'match', 'synchronized', 'using', 'lock', 'with', 'when', 'do',
+})
 KEYED = re.compile(r"^\s*['\"]?([A-Za-z_][\w.-]+)['\"]?\s*(?:=>|:|=)\s")
 CONFIG = re.compile(r'(^|/)(config|settings?|conf)(/|\.|_)', re.I)
 UNSHARED = (

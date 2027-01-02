@@ -857,6 +857,31 @@ class Case(unittest.TestCase):
         finally:
             shutil.rmtree(other, ignore_errors=True)
 
+    def test_v017_find_context_doctor_and_secret_ignore(self):
+        self.make()
+        # Natural-language prompt with words absent from store still finds PAY-01 as full match
+        code, out = self.run_('find', 'sửa lỗi login limit')
+        self.assertEqual(code, 0, out)
+        self.assertIn('PAY-01', out)
+        self.assertNotIn('Closest:', out)
+        # context command
+        code, out = self.run_('context', 'login limit')
+        self.assertEqual(code, 0, out)
+        self.assertIn('PAY-01', out)
+        # doctor reports up-to-date zipapp copy
+        code, out = self.run_('doctor')
+        self.assertEqual(code, 0, out)
+        self.assertIn('up to date (0.17.0)', out)
+        # secrets-ignore allowlist works via CLI
+        with open(os.path.join(self.root, 'cfg.py'), 'w', encoding='utf-8') as f:
+            f.write("api_key = 'z9X8c7V6b5N4m3K2'  # code-mate:ignore-secret\n")
+            f.write("DB_PASSWORD=IGNORED_TOKEN_999\n")
+        with open(os.path.join(self.root, '.code-logic', 'secrets-ignore'), 'w', encoding='utf-8') as f:
+            f.write("IGNORED_TOKEN_999\n")
+        code, out = self.run_('secrets', 'cfg.py')
+        self.assertEqual(code, 0, out)
+        self.assertIn('No hardcoded secrets found', out)
+
 
 if __name__ == '__main__':
     unittest.main()

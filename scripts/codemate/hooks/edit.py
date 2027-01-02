@@ -8,7 +8,7 @@ import shlex
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..scope import allowed, load_scope, opened, scope_places, tell
-from ..secrets import NOT_SECRET_FILE, redact_line, secret_match
+from ..secrets import NOT_SECRET_FILE, load_secret_ignores, redact_line, secret_match
 from ..store import Store, find_store, take
 from .adapter import ask, hook_cmd, hook_path, hook_session, hook_tool, is_agy, is_codex, session_file, silent_response
 
@@ -178,7 +178,8 @@ def _simulate_edit(t: Dict[str, Any], before: str) -> str:
 def _check_edit(data: Dict[str, Any], path: str, before: str, after: str, agy: bool, codex: bool) -> bool:
     if path and not NOT_SECRET_FILE.search(path):
         was = set(before.splitlines())
-        hits = [(i + 1, redact_line(ln).strip()[:120]) for i, ln in enumerate(after.splitlines()) if ln not in was and secret_match(ln)]
+        ignores = load_secret_ignores(path)
+        hits = [(i + 1, redact_line(ln).strip()[:120]) for i, ln in enumerate(after.splitlines()) if ln not in was and secret_match(ln, extra_ignore=ignores)]
         if hits:
             ask(
                 'code-mate: edit would write a possible hardcoded secret to %s (values redacted — use env/secret manager instead):\n%s'

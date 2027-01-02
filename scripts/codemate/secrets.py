@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import List, Sequence
+from typing import Any, Dict, List, Sequence, Tuple
 
 SECRET = re.compile(
     r'AKIA[0-9A-Z]{16}'
@@ -39,6 +39,52 @@ NOT_SECRET_FILE = re.compile(
     r'|\.(md|txt|rst|lock|svg|png|jpg|jpeg|gif|ico|map|min\.js|min\.css)$',
     re.I,
 )
+IGNORE_MARKER = re.compile(r'code-mate:\s*ignore-secret\b', re.I)
+_IGNORE_CACHE: Dict[str, Tuple[float, List[Tuple[bool, Any]]]] = {}
+
+
+def load_secret_ignores(start_path: str) -> List[Tuple[bool, Any]]:
+    """Load .code-logic/secrets-ignore rules walking up from start_path (standalone, no Store import)."""
+    cur = os.path.abspath(start_path or '.')
+    if os.path.isfile(cur):
+        cur = os.path.dirname(cur)
+    ignore_path = ''
+    while True:
+        cand = os.path.join(cur, '.code-logic', 'secrets-ignore')
+        if os.path.isfile(cand):
+            ignore_path = cand
+            break
+        up = os.path.dirname(cur)
+        if up == cur:
+            break
+        cur = up
+    if not ignore_path:
+        return []
+    try:
+        mtime = os.path.getmtime(ignore_path)
+    except OSError:
+        return []
+    cached = _IGNORE_CACHE.get(ignore_path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    rules: List[Tuple[bool, Any]] = []
+    try:
+        with open(ignore_path, encoding='utf-8', errors='replace') as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith('#'):
+                    continue
+                if line.startswith('re:'):
+                    try:
+                        rules.append((True, re.compile(line[3:].strip())))
+                    except re.error:
+                        continue
+                else:
+                    rules.append((False, line))
+    except OSError:
+        return []
+    _IGNORE_CACHE[ignore_path] = (mtime, rules)
+    return rules
 
 
 def is_dummy(val: str) -> bool:
@@ -51,7 +97,12 @@ def is_dummy(val: str) -> bool:
     )
 
 
-def secret_match(line: str) -> bool:
+def secret_match(line: str, extra_ignore: Sequence[Tuple[bool, Any]] = ()) -> bool:
+    if IGNORE_MARKER.search(line):
+        return False
+    for is_re, pat in extra_ignore:
+        if (pat.search(line) if is_re else pat in line):
+            return False
     for m in SECRET.finditer(line):
         if not DUMMY_VAL.search(m.group(0)):
             return True
@@ -99,7 +150,7 @@ def cmd_secrets(root: str, args: Sequence[str]) -> int:
     low: List[str] = []
     skipped_env: List[str] = []
 
-    def scan_file(fpath: str, base: str) -> None:
+    def scan_file(fpath: str, base: str, ignores: Sequence[Tuple[bool, Any]]) -> None:
         rel = os.path.relpath(fpath, base) if os.path.isdir(base) else os.path.basename(fpath)
         if SENSITIVE_FILE.search(fpath) and not SAFE_ENV.search(fpath) and not include_env:
             skipped_env.append(rel)
@@ -116,19 +167,20 @@ def cmd_secrets(root: str, args: Sequence[str]) -> int:
                     return
             with open(fpath, encoding='utf-8', errors='replace') as f:
                 for i, line in enumerate(f, 1):
-                    if secret_match(line):
+                    if secret_match(line, extra_ignore=ignores):
                         (low if is_low else high).append('%s:%d  %s' % (rel, i, redact_line(line).strip()[:120]))
         except OSError:
             pass
 
     for t in targets:
+        ignores = load_secret_ignores(t)
         if os.path.isfile(t):
-            scan_file(t, os.path.dirname(t))
+            scan_file(t, os.path.dirname(t), ignores)
         elif os.path.isdir(t):
             for dp, dn, fn in os.walk(t):
                 dn[:] = sorted(d for d in dn if d not in skip_dirs)
                 for name in sorted(fn):
-                    scan_file(os.path.join(dp, name), t)
+                    scan_file(os.path.join(dp, name), t, ignores)
     for rel in skipped_env:
         print('skipped sensitive file (requires explicit user permission to inspect): %s' % rel)
     for row in high:

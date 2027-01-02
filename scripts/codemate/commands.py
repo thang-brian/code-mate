@@ -15,7 +15,7 @@ from .constants import BAD, NEXT, NO_DEFAULT, RECORD, SRC, STORE, VERIFY
 from .git_ops import DefaultBranch, has_text, lines_at, remind, waiting
 from .models import EntryDict
 from .secrets import ASSIGNED, SECRET, redact_line, secret_match
-from .store import Store, child_stores, digest, find_store, followed, label, pick, plain, take, wanted, write
+from .store import Store, child_stores, digest, find_store, followed, label, pick, plain, rank_entries, take, wanted, write
 
 
 def print_code(st: Store, e: EntryDict, room: int = 160) -> None:
@@ -65,16 +65,9 @@ def cmd_find(st: Store, args: Sequence[str]) -> int:
     terms_args = [a for a in args if a != '--read']
     if not terms_args:
         sys.exit('find needs words')
-    words = wanted(st, ' '.join(terms_args))
-    rows = []
-    for e in st.entries:
-        title, text = plain(e['title'] + ' ' + e['id']), plain('\n'.join(e['lines']))
-        got = [g for g in words if any(w in text for w in g)]
-        if got:
-            score = -sum(max(10 * (w in title) + min(text.count(w), 5) for w in g) for g in got)
-            rows.append((-len(got), e['partial'], score, e['id'], e))
-    rows.sort(key=lambda r: r[:4])
-    full = [r for r in rows if -r[0] == len(words)]
+    query = ' '.join(terms_args)
+    late = waiting(st, True)
+    active_words, full, rows = rank_entries(st, query, extra_texts=[x['rule'] for x in late])
     if not full and rows:
         print('No entry has every word. Closest:')
     top = [r[4] for r in full[:2]] if full_text else []
@@ -89,11 +82,18 @@ def cmd_find(st: Store, args: Sequence[str]) -> int:
             print('More entries (show ID):')
     for r in (full or rows)[len(top):15]:
         print(label(r[4]) + ('  [SOURCE CHANGED]' if st.bad(r[4]) else ''))
-    notes = [n for n in st.notes if all(any(w in plain(n[2]) for w in g) for g in words)][:8]
+    notes = (
+        [n for n in st.notes if all(any(w in plain(n[2]) for w in g) for g in active_words)][:8]
+        if active_words
+        else []
+    )
     for name, n, line in notes:
         print('note %s:%d  %s' % (name, n, line.strip()[:220]))
-    late = waiting(st, True)
-    soon = [x for x in late if all(any(w in plain(x['rule']) for w in g) for g in words)][:5]
+    soon = (
+        [x for x in late if all(any(w in plain(x['rule']) for w in g) for g in active_words)][:5]
+        if active_words
+        else []
+    )
     for x in soon:
         print('%s %s: %s (%s)' % ('waiting list, seems merged from' if x['now'] else 'only on branch', x['branch'], x['rule'], x['where']))
     remind(late)

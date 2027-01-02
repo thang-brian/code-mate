@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2027-01-02
+
+### Added
+- Corpus-driven search ranking (`rank_entries` in `scripts/codemate/store.py`) for `find` and `context`: language-agnostic zero-DF filtering (no hardcoded stopwords), IDF weighting, and adjacent bigram bonuses so short natural-language prompts match entries cleanly.
+- `logic.py context [PROMPT...] [--session ID]` command (`scripts/codemate/context.py`) returning a compact summary (repo, branch, dirty files, handoff, matching `terms.md` groups, top rules, `closed.md` warnings, `style.md` `test:` command) and working in zero-store mode without `.code-logic/`.
+- `logic.py doctor` command (`scripts/codemate/doctor.py`) checking Python version, `git`, entrypoint executable permission, optional `codebase-memory-mcp`, nested stores, and `.code-logic/logic.py` version drift against the plugin `VERSION`.
+- Secret guard allowlist: inline `# code-mate:ignore-secret` marker and `.code-logic/secrets-ignore` (literal substrings and `re:` regex lines) honored across `cmd_secrets`, `hook_read`, `hook_before`, and `review.leads` / `print_diff`.
+- Automatic test suggestions (`suggest_tests` / `style_test_cmd`) in `cmd_review` for Python, JS/TS, PHP, and Go source files.
+
+### Changed
+- Enhanced `changed_names()` in `scripts/codemate/review.py` and `DEFINES`/`METHOD_DEF` in `scripts/codemate/scope.py` to detect Go receiver methods, arrow functions, and TS/Java/C#/Kotlin class methods while ignoring control-flow blocks (up to 12 names).
+- Updated `skills/change/SKILL.md` and `skills/ask/SKILL.md` with short 1–2 sentence prompt guidance using `logic context` and IDF-ranked `logic find`.
+
 ## [0.16.0] - 2027-01-02
 
 ### Added

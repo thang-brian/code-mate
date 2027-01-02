@@ -1,6 +1,6 @@
 {
   "name": "code-mate",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Learn codebase business logic tied to source lines, enforce edit scope and secret guards, and run blind code and security reviews.",
   "author": {
     "name": "thang-brian",

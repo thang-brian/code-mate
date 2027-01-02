@@ -29,7 +29,9 @@ style of the file and skip the rest. New logic, a new function or a new file is 
 gets back: a status code, redirect, rejection, default value or indexing rule.
 
 1. **Pin down the request** in three lines: what changes, for whom and on which pages, what stays as it is. Turn a vague word such as
-   "invalid" or "empty" into the values it means.
+   "invalid" or "empty" into the values it means. For a short 1–2 sentence prompt, run `logic context "<request>"` first (one call for
+   branch, handoff, matching terms, top rules, and closed warnings — works even without `.code-logic/`), inspect the relevant code to
+   resolve what the code can answer, and only ask the user at most 1–2 short questions (with a recommended default) for genuinely ambiguous decisions.
 2. **List what is closed.** `logic closed <words>`, with the words of the request and the code's own. Then `logic find <topic>`.
    Judge each place by the reason in its mark, not by the function or link it uses:
    - the request names it: in scope

@@ -283,5 +283,152 @@ class CodexHookUnitTests(unittest.TestCase):
         self.assertIn('app.php:1', out['hookSpecificOutput']['permissionDecisionReason'])
 
 
+class V017UnitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        self.store_dir = os.path.join(self.root, '.code-logic')
+        os.makedirs(os.path.join(self.store_dir, 'entries'))
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_corpus_driven_ranking_ignores_zero_df_and_uses_idf_and_bigram(self) -> None:
+        with open(os.path.join(self.store_dir, 'entries', 'rules.md'), 'w', encoding='utf-8') as f:
+            f.write(
+                "### PAY-01 · Login limit\n"
+                "- Blocks user after 5 failed login attempts.\n\n"
+                "### PAY-02 · Coupon refund\n"
+                "- Blocks user from refunding an expired coupon.\n\n"
+                "### PAY-03 · Account blocks\n"
+                "- Blocks user account for policy violation.\n"
+            )
+        st = store.Store(self.store_dir)
+        active, full, rows = store.rank_entries(st, 'sửa lỗi login limit')
+        self.assertEqual(len(full), 1)
+        self.assertEqual(full[0][4]['id'], 'PAY-01')
+        # Rare term 'coupon' must outrank common term 'blocks'
+        _, _, rows_idf = store.rank_entries(st, 'blocks coupon')
+        self.assertEqual(rows_idf[0][4]['id'], 'PAY-02')
+        # Nonexistent terms return empty active_words and rows
+        active_none, full_none, rows_none = store.rank_entries(st, 'nonexistentwordxyz')
+        self.assertEqual((active_none, full_none, rows_none), ([], [], []))
+
+    def test_secret_allowlist_inline_and_file(self) -> None:
+        ignore_file = os.path.join(self.store_dir, 'secrets-ignore')
+        with open(ignore_file, 'w', encoding='utf-8') as f:
+            f.write("# comment\nALLOW_TOKEN_XYZ\nre:api_key\\s*=\\s*'safe_[a-z0-9]+'\n")
+        ignores = secrets.load_secret_ignores(self.root)
+        self.assertFalse(secrets.secret_match("api_key = 'z9X8c7V6b5N4m3K2'  # code-mate:ignore-secret"))
+        self.assertFalse(secrets.secret_match("DB_PASSWORD=ALLOW_TOKEN_XYZ_999", extra_ignore=ignores))
+        self.assertFalse(secrets.secret_match("api_key = 'safe_12345678'", extra_ignore=ignores))
+        self.assertTrue(secrets.secret_match("DB_PASSWORD=ProdRealP4ss987!", extra_ignore=ignores))
+        # review.leads honors extra_ignore & inline marker
+        rows = review.leads(
+            'app.py',
+            'x = 1\n',
+            "x = 1\nDB_PASSWORD=ALLOW_TOKEN_XYZ_999\napi_key = 'z9X8c7V6b5N4m3K2' # code-mate:ignore-secret\n",
+            extra_ignore=ignores,
+        )
+        self.assertEqual([r for r in rows if 'possible secret' in r], [])
+
+    def test_changed_names_modern_methods_and_arrows(self) -> None:
+        before_ts = (
+            "class Billing {\n"
+            "  public async calculateTotal(items: number[]) {\n"
+            "    if (items.length === 0) {\n"
+            "      return 0;\n"
+            "    }\n"
+            "    return items.reduce((a, b) => a + b, 0);\n"
+            "  }\n"
+            "}\n"
+            "export const applyDiscount = (x: number) => x * 0.9;\n"
+        )
+        after_ts = before_ts.replace('x * 0.9', 'x * 0.8').replace('return 0;', 'return -1;')
+        names_ts = review.changed_names('billing.ts', before_ts, after_ts)
+        self.assertIn('calculateTotal', names_ts)
+        self.assertIn('applyDiscount', names_ts)
+        self.assertNotIn('if', names_ts)
+
+        before_go = "func (s *Service) HandleOrder(id int) error {\n\treturn nil\n}\n"
+        after_go = "func (s *Service) HandleOrder(id int) error {\n\treturn errBad\n}\n"
+        names_go = review.changed_names('service.go', before_go, after_go)
+        self.assertIn('HandleOrder', names_go)
+
+    def test_suggest_tests_and_style_cmd(self) -> None:
+        os.makedirs(os.path.join(self.root, 'tests'))
+        with open(os.path.join(self.root, 'tests', 'test_billing.py'), 'w', encoding='utf-8') as f:
+            f.write('')
+        with open(os.path.join(self.root, 'billing.py'), 'w', encoding='utf-8') as f:
+            f.write('def total(): return 1\n')
+        with open(os.path.join(self.store_dir, 'style.md'), 'w', encoding='utf-8') as f:
+            f.write('test: python3 -m unittest\n')
+        st = store.Store(self.store_dir)
+        test_cmd, test_files = review.suggest_tests(st, ['billing.py'])
+        self.assertEqual(test_cmd, 'python3 -m unittest')
+        self.assertIn(os.path.normpath('tests/test_billing.py'), test_files)
+
+    def test_context_and_doctor_commands(self) -> None:
+        from codemate import context as ctx_mod
+        from codemate import doctor as doc_mod
+
+        with open(os.path.join(self.store_dir, 'entries', 'rules.md'), 'w', encoding='utf-8') as f:
+            f.write("### R-01 · Coupon limit\n- Max 1 coupon.\n")
+        with open(os.path.join(self.store_dir, 'terms.md'), 'w', encoding='utf-8') as f:
+            f.write("- ma giam gia = coupon\n")
+        with open(os.path.join(self.store_dir, 'closed.md'), 'w', encoding='utf-8') as f:
+            f.write("- `COUPON_OFF` — disabled promo\n")
+        with open(os.path.join(self.store_dir, 'style.md'), 'w', encoding='utf-8') as f:
+            f.write("test: pytest -q\n")
+
+        buf = io.StringIO()
+        with mock.patch('sys.stdout', buf):
+            code = ctx_mod.cmd_context(self.root, ['sua', 'coupon'])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn('rule: R-01 · Coupon limit', out)
+        self.assertIn('test_cmd: pytest -q', out)
+        self.assertIn('closed warning:', out)
+
+        # Zero-store mode
+        empty = os.path.realpath(tempfile.mkdtemp())
+        try:
+            buf_empty = io.StringIO()
+            with mock.patch('sys.stdout', buf_empty):
+                code_e = ctx_mod.cmd_context(empty, ['checkout'])
+            self.assertEqual(code_e, 0)
+            self.assertIn('zero-store mode', buf_empty.getvalue())
+        finally:
+            shutil.rmtree(empty, ignore_errors=True)
+
+        # Doctor detects legacy (non-zipapp) copy
+        with open(os.path.join(self.store_dir, 'logic.py'), 'w', encoding='utf-8') as f:
+            f.write('# old script\n')
+        buf_doc = io.StringIO()
+        with mock.patch('sys.stdout', buf_doc):
+            code_d = doc_mod.cmd_doctor(self.root, [])
+        self.assertEqual(code_d, 0)
+        self.assertIn('legacy (<0.15.1)', buf_doc.getvalue())
+
+    def test_hook_lazy_imports_stay_lightweight(self) -> None:
+        import subprocess
+        script_path = os.path.join(SCRIPTS_DIR, 'logic.py')
+        check_code = (
+            "import json, sys, io;"
+            "sys.path.insert(0, %r);"
+            "sys.stdin = io.StringIO(json.dumps({'tool_name': 'Read', 'tool_input': {'file_path': ''}}));"
+            "from codemate.hooks import cmd_hook;"
+            "cmd_hook(['read']);"
+            "heavy = [m for m in ('codemate.store', 'codemate.review', 'codemate.commands', 'codemate.git_ops') if m in sys.modules];"
+            "assert not heavy, f'heavy modules imported on hook read: {heavy}';"
+            "sys.stdin = io.StringIO(json.dumps({'session_id': 's', 'tool_name': 'Grep', 'tool_input': {'pattern': 'foo', 'path': 'README.md'}}));"
+            "cmd_hook(['search']);"
+            "heavy = [m for m in ('codemate.store', 'codemate.review', 'codemate.commands', 'codemate.git_ops') if m in sys.modules];"
+            "assert not heavy, f'heavy modules imported on hook search: {heavy}';"
+        ) % SCRIPTS_DIR
+        p = subprocess.run([sys.executable, '-B', '-c', check_code], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(p.returncode, 0, p.stdout.decode())
+        self.assertTrue(os.path.isfile(script_path))
+
+
 if __name__ == '__main__':
     unittest.main()
