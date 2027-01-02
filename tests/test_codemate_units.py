@@ -15,7 +15,7 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
 from codemate import hooks, review, secrets, store  # noqa: E402
-from codemate.hooks import edit as edit_hook  # noqa: E402
+from codemate.hooks import edit as edit_hook, search as search_hook, stop as stop_hook  # noqa: E402
 
 
 class SecretsUnitTests(unittest.TestCase):
@@ -133,6 +133,154 @@ class HookUnitTests(unittest.TestCase):
             code = hooks.cmd_hook(['read'])
         self.assertEqual(code, 0)
         self.assertIn('JSONDecodeError', err.getvalue())
+
+
+class CodexHookUnitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        self.store_dir = os.path.join(self.root, '.code-logic')
+        os.makedirs(os.path.join(self.store_dir, 'entries'))
+        self.target = os.path.join(self.root, 'app.php')
+        with open(self.target, 'w', encoding='utf-8') as f:
+            f.write("// CLOSED\n$a = 1;\n")
+        self.other = os.path.join(self.root, 'helper.py')
+        with open(self.other, 'w', encoding='utf-8') as f:
+            f.write("def run():\n    return 1\n")
+        with open(os.path.join(self.store_dir, 'closed.md'), 'w', encoding='utf-8') as f:
+            f.write("- `CLOSED` — do not reopen\n")
+        with open(os.path.join(self.store_dir, 'entries', 'rules.md'), 'w', encoding='utf-8') as f:
+            f.write("### R-01 · Closed rule\n- Keep closed.\n- `app.php:1-2`\n")
+        st = store.Store(self.store_dir)
+        st.put('R-01', 'app.php', 1, 2)
+        st.save()
+        self.sid = 'codex-unit-' + os.path.basename(self.root)
+
+    def tearDown(self) -> None:
+        for ext in ('touched', 'json', 'index'):
+            p = os.path.join(tempfile.gettempdir(), 'code-mate-%s.%s' % (self.sid.replace('-', '')[:64], ext))
+            if os.path.exists(p):
+                os.remove(p)
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_codex_apply_patch_secret_guard(self) -> None:
+        patch = (
+            "*** Begin Patch\n"
+            "*** Add File: cfg.py\n"
+            "+DB_PASSWORD=ProdRealP4ss987!\n"
+            "*** End Patch\n"
+        )
+        payload = {
+            'session_id': self.sid,
+            'cwd': self.root,
+            'tool_name': 'apply_patch',
+            'tool_input': {'patch': patch},
+        }
+        buf = io.StringIO()
+        with mock.patch('sys.stdout', buf):
+            edit_hook.hook_before(payload)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny')
+        reason = out['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('<REDACTED:len=16>', reason)
+        self.assertNotIn('ProdRealP4ss987!', reason)
+
+    def test_codex_apply_patch_closed_place_guard(self) -> None:
+        patch = (
+            "*** Begin Patch\n"
+            "*** Update File: app.php\n"
+            "@@\n"
+            "-// CLOSED\n"
+            " $a = 1;\n"
+            "*** End Patch\n"
+        )
+        payload = {
+            'session_id': self.sid,
+            'cwd': self.root,
+            'tool_name': 'apply_patch',
+            'tool_input': {'patch': patch},
+        }
+        buf = io.StringIO()
+        with mock.patch('sys.stdout', buf):
+            edit_hook.hook_before(payload)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertIn('CLOSED', out['hookSpecificOutput']['permissionDecisionReason'])
+
+    def test_codex_apply_patch_touch_and_stop(self) -> None:
+        patch = (
+            "*** Begin Patch\n"
+            "*** Update File: app.php\n"
+            "@@\n"
+            "-// CLOSED\n"
+            " $a = 1;\n"
+            "*** Update File: helper.py\n"
+            "@@\n"
+            "-    return 1\n"
+            "+    return 2\n"
+            "*** End Patch\n"
+        )
+        touch_payload = {
+            'session_id': self.sid,
+            'cwd': self.root,
+            'tool_name': 'apply_patch',
+            'tool_input': {'patch': patch},
+        }
+        edit_hook.hook_touch(touch_payload)
+        touched_file = os.path.join(tempfile.gettempdir(), 'code-mate-%s.touched' % self.sid.replace('-', '')[:64])
+        with open(touched_file, encoding='utf-8') as f:
+            rows = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual({r[1] for r in rows}, {self.target, self.other})
+
+        # Modify app.php so hook_stop sees the cited entry as changed.
+        with open(self.target, 'w', encoding='utf-8') as f:
+            f.write("$a = 1;\n")
+        stop_payload = {
+            'session_id': self.sid,
+            'turn_id': 'turn-1',
+            'cwd': self.root,
+        }
+        buf = io.StringIO()
+        with mock.patch('sys.stdout', buf):
+            stop_hook.hook_stop(stop_payload)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(set(out.keys()), {'decision', 'reason'})
+        self.assertEqual(out['decision'], 'block')
+        self.assertIn('R-01', out['reason'])
+
+    def test_codex_search_guard_exec_command(self) -> None:
+        payload = {
+            'session_id': self.sid,
+            'cwd': self.root,
+            'tool_name': 'exec_command',
+            'tool_input': {'cmd': 'rg foo src/'},
+        }
+        buf1 = io.StringIO()
+        with mock.patch('sys.stdout', buf1):
+            search_hook.hook_search(payload)
+        out1 = json.loads(buf1.getvalue())
+        self.assertEqual(out1['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertNotIn('ToolSearch', out1['hookSpecificOutput']['permissionDecisionReason'])
+
+        buf2 = io.StringIO()
+        with mock.patch('sys.stdout', buf2):
+            search_hook.hook_search(payload)
+        self.assertEqual(buf2.getvalue(), '')
+
+    def test_codex_scope_cmd(self) -> None:
+        payload = {
+            'session_id': self.sid,
+            'cwd': self.root,
+            'tool_name': 'exec_command',
+            'tool_input': {
+                'cmd': 'python3 scripts/logic.py scope "reopen" --open app.php:1',
+            },
+        }
+        buf = io.StringIO()
+        with mock.patch('sys.stdout', buf):
+            edit_hook.hook_before(payload)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertIn('app.php:1', out['hookSpecificOutput']['permissionDecisionReason'])
 
 
 if __name__ == '__main__':

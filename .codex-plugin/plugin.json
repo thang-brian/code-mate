@@ -1,0 +1,21 @@
+{
+  "name": "code-mate",
+  "version": "0.16.0",
+  "description": "Learn codebase business logic tied to source lines, enforce edit scope and secret guards, and run blind code and security reviews.",
+  "author": {
+    "name": "thang-brian",
+    "url": "https://github.com/thang-brian"
+  },
+  "homepage": "https://github.com/thang-brian/code-mate",
+  "repository": "https://github.com/thang-brian/code-mate",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "codebase",
+    "business-logic",
+    "security",
+    "research"
+  ],
+  "skills": "./skills/",
+  "hooks": "./.codex-plugin/hooks.json"
+}

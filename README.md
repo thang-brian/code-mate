@@ -1,11 +1,11 @@
 # Code Mate
 
 [![Tests](https://github.com/thang-brian/code-mate/actions/workflows/test.yml/badge.svg)](https://github.com/thang-brian/code-mate/actions/workflows/test.yml)
-![Version](https://img.shields.io/badge/version-0.15.1-blue)
-![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity-informational)
+![Version](https://img.shields.io/badge/version-0.16.0-blue)
+![Platforms](https://img.shields.io/badge/platforms-Claude%20Code%20%7C%20Antigravity%20%7C%20Codex-informational)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A plugin for Claude Code and Antigravity that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
+A plugin for Claude Code, Antigravity, and OpenAI Codex that works like a teammate who knows the codebase. It answers questions from the code instead of guessing,
 writes clean code that reuses what is already there, keeps changes within what you asked for, and reviews the result,
 security included.
 
@@ -67,6 +67,17 @@ ln -s /path/to/code-mate ~/.gemini/config/plugins/code-mate
 ```
 
 To share with a team via Git, place or submodule it in `.agents/plugins/code-mate` inside your project repository.
+
+**OpenAI Codex**, from GitHub:
+
+```
+codex plugin marketplace add https://github.com/thang-brian/code-mate
+codex plugin add code-mate@code-mate
+```
+
+From a local copy, replace the URL with `/path/to/code-mate`. The repository includes `.codex-plugin/plugin.json`, `.codex-plugin/hooks.json`, and `.agents/plugins/marketplace.json`. Review and trust the plugin hooks in Codex to enable the `PreToolUse`, `PostToolUse`, and `Stop` guards.
+
+> Note: OpenAI's public universal plugin directory only accepts skills-only or remote-MCP plugins and does not run local lifecycle hooks. Use the local/GitHub marketplace installation for the full guard set.
 
 Then run `/code-mate:learn` (or ask the agent to learn the codebase) once in your project.
 
@@ -171,7 +182,8 @@ the model, and `PreToolUse` hooks ask permission before reading `.env`/key files
   It happens once per agent: the same search run again passes, so a machine without the index is never stuck, and nothing forces the index call.
 - Where the code is on another machine than the session (claude.ai project threads), hooks see the commands but not that machine's files:
   the search guard works, the closed-place question and the end-of-turn summary do not.
-- Hooks see edits made with the agent's edit tools (Claude Code's `Edit`/`Write` or Antigravity's `edit_file`/`write_file`). Changes made through shell commands show up only in `review`.
+- Hooks see edits made with the agent's edit tools (Claude Code's `Edit`/`Write`, Antigravity's `edit_file`/`write_file`, or Codex's `apply_patch`). Changes made through shell commands show up only in `review`.
+- On Codex, `PreToolUse` hooks cannot trigger an interactive `ask` prompt directly, so secret/closed-place/scope guards return `deny` with the reason and instruct the agent to ask you before proceeding.
 - Effects through data, CSS or names built at run time can be missed. Test the result in the running application.
 - `[VERIFIED]` means that a second agent was asked and the differences were settled. Both can still miss the same thing, and the script cannot
   tell how carefully the answers were compared.

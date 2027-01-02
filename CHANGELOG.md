@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2027-01-02
+
+### Added
+- OpenAI Codex CLI plugin support (`.codex-plugin/plugin.json`, `.codex-plugin/hooks.json`, and `.agents/plugins/marketplace.json`) for local and GitHub repository marketplace installs.
+- Codex protocol handling in `scripts/codemate/hooks/` (`is_codex`, `exec_command`/`shell` command parsing, `apply_patch` parsing and hunk simulation for `hook before` and `hook touch`, `permissionDecision: "deny"` for guards and search nudge without `ToolSearch`, and strict `{"decision": "block", "reason": ...}` responses for `Stop` hooks).
+- Codex unit tests in `tests/test_codemate_units.py`.
+
+### Changed
+- Updated `scripts/codemate/constants.py`, `skills/*/SKILL.md` (`${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}` and Codex read-only subagent note), `README.md`, and `.github/workflows/test.yml` to cover Codex alongside Claude Code and Antigravity.
+
 ## [0.15.1] - 2027-01-02
 
 ### Changed

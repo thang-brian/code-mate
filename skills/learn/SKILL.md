@@ -10,7 +10,7 @@ Scope: $ARGUMENTS
 
 Read [entry-format.md](../../references/entry-format.md), [store.md](../../references/store.md) and
 [research.md](../../references/research.md) first. `logic` below means
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py"` (or `scripts/logic.py` two levels above this `SKILL.md` when `${CLAUDE_PLUGIN_ROOT}` is not set). Never change application code.
+`python3 "${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/scripts/logic.py"` (or `scripts/logic.py` two levels above this `SKILL.md` when neither variable is set). Never change application code.
 
 ## 1. Store
 

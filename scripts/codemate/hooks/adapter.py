@@ -1,4 +1,4 @@
-"""Payload/response adapter normalizing Claude Code and Antigravity hook protocols."""
+"""Payload/response adapter normalizing Claude Code, Antigravity, and Codex hook protocols."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,17 @@ from typing import Any, Dict, Optional, Tuple
 
 def is_agy(data: Dict[str, Any]) -> bool:
     return any(k in data for k in ('conversationId', 'toolCall', 'hookEventName', 'continuationActive'))
+
+
+def is_codex(data: Dict[str, Any]) -> bool:
+    if is_agy(data):
+        return False
+    return (
+        'turn_id' in data
+        or 'last_assistant_message' in data
+        or str(data.get('tool_name', '')) in ('apply_patch', 'exec_command', 'shell')
+        or data.get('client') == 'codex'
+    )
 
 
 def hook_tool(data: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
@@ -24,7 +35,14 @@ def hook_path(t: Dict[str, Any]) -> Optional[str]:
 
 
 def hook_cmd(t: Dict[str, Any]) -> Optional[str]:
-    return t.get('command') if t.get('command') is not None else t.get('CommandLine')
+    val = t.get('command')
+    if val is None:
+        val = t.get('CommandLine')
+    if val is None:
+        val = t.get('cmd')
+    if isinstance(val, list):
+        return ' '.join(str(x) for x in val)
+    return val
 
 
 def hook_session(data: Dict[str, Any]) -> str:
@@ -40,9 +58,22 @@ def silent_response(agy: bool) -> None:
         print('{}')
 
 
-def ask(reason: str, agy: bool = False) -> None:
+def ask(reason: str, agy: bool = False, codex: bool = False) -> None:
     if agy:
         print(json.dumps({'decision': 'force_ask', 'reason': reason}, ensure_ascii=False))
+    elif codex:
+        print(
+            json.dumps(
+                {
+                    'hookSpecificOutput': {
+                        'hookEventName': 'PreToolUse',
+                        'permissionDecision': 'deny',
+                        'permissionDecisionReason': reason + '\n(Ask the user to confirm before proceeding.)',
+                    }
+                },
+                ensure_ascii=False,
+            )
+        )
     else:
         print(
             json.dumps(

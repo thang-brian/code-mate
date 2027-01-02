@@ -12,7 +12,7 @@ from ..handoff import LONG_CHAT, git_root_and_branch, save_handoff
 from ..review import changed_names, shared, uses, who_uses
 from ..scope import load_scope
 from ..store import Store
-from .adapter import hook_session, is_agy, session_file, silent_response
+from .adapter import hook_session, is_agy, is_codex, session_file, silent_response
 
 
 def edited(st: Store, path: str) -> int:
@@ -135,5 +135,7 @@ def hook_stop(data: Dict[str, Any]) -> None:
     text += long_note + ' If the work is still in progress or waits for the user, leave this for later and just end the turn.'
     if agy:
         print(json.dumps({'decision': 'continue', 'reason': text}, ensure_ascii=False))
+    elif is_codex(data):
+        print(json.dumps({'decision': 'block', 'reason': text}, ensure_ascii=False))
     else:
         print(json.dumps({'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': text}}, ensure_ascii=False))

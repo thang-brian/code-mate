@@ -8,7 +8,7 @@ argument-hint: "[question]"
 
 Question: $ARGUMENTS
 
-1. **Look up.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/logic.py" find <2-4 key words> --read` (or `scripts/logic.py` two levels above this `SKILL.md` when `${CLAUDE_PLUGIN_ROOT}` is not set). It prints the best entries with the code they
+1. **Look up.** Run `python3 "${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT}}/scripts/logic.py" find <2-4 key words> --read` (or `scripts/logic.py` two levels above this `SKILL.md` when neither variable is set). It prints the best entries with the code they
    cite, as it is now: do not open those lines again. Search in the language the entries are written in, with the code's own domain words.
    When a pair was missing (the same thing named differently in the code, the entries or the question), add it to
    `.code-logic/terms.md`. If the code is on another machine, run the copy there: `python3 <root>/.code-logic/logic.py`.

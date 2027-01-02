@@ -8,7 +8,7 @@ import shlex
 from typing import Any, Dict, Iterator, List, Optional
 
 from ..constants import INDEX_TOOLS, NEXT
-from .adapter import hook_cmd, hook_tool, is_agy, session_file, silent_response
+from .adapter import hook_cmd, hook_tool, is_agy, is_codex, session_file, silent_response
 
 INDEX_QUERY_TOOLS = (
     'search_graph',
@@ -139,6 +139,23 @@ def hook_search(data: Dict[str, Any]) -> None:
                         'No index on this machine, or it cannot see this (template text, a file it does not parse): run the same search again, it will pass.'
                         % hint
                     ),
+                },
+                ensure_ascii=False,
+            )
+        )
+    elif is_codex(data):
+        print(
+            json.dumps(
+                {
+                    'hookSpecificOutput': {
+                        'hookEventName': 'PreToolUse',
+                        'permissionDecision': 'deny',
+                        'permissionDecisionReason': (
+                            'code-mate: ask the code index before searching (codebase-memory-mcp MCP tools). %s\n'
+                            'No index on this machine, or it cannot see this (template text, a file it does not parse): run the same search again, it will pass.'
+                            % hint
+                        ),
+                    }
                 },
                 ensure_ascii=False,
             )

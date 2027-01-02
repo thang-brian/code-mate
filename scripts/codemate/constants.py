@@ -28,7 +28,7 @@ INDEX_TOOLS = 'codebase-memory-mcp__'
 NEXT = (
     'Next, the code index, not grep: list_projects; this repository not listed -> index_repository(repo_path=<its path on the computer>); '
     'then search_graph(project, query="%s") or search_code(project, pattern="<word>").\n'
-    'Tools end in ' + INDEX_TOOLS + '<name> (Claude Code, or ToolSearch "+codebase-memory") or mcp_codebase-memory-mcp_<name> (Antigravity).'
+    'Tools end in ' + INDEX_TOOLS + '<name> (Claude Code / Codex, or ToolSearch "+codebase-memory") or mcp_codebase-memory-mcp_<name> (Antigravity).'
 )
 RECORD = (
     'If this finds a cause or a rule, record it before answering: on the default branch a short entry with `confidence: partial (ask)`, '
