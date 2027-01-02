@@ -567,6 +567,8 @@ class Case(unittest.TestCase):
         self.assertEqual(res_scope['decision'], 'force_ask')
         self.assertIn('page.php:1', res_scope['reason'])
         self.assertEqual(self.run_('scope', 'Reopen export', '--open', 'views/page.php:1', '--files', 'views', '--session', conv)[0], 0)
+        self.assertEqual(agy_before('run_command', CommandLine='git status'), {})
+        self.assertEqual(agy_before('run_command', CommandLine='echo "unclosed'), {})
         self.assertEqual(agy_before('edit_file', Path=self.page, Target=first, Replacement='<?php if (true): ?>'), {})
 
     def test_antigravity_stop_and_touch(self):
@@ -608,6 +610,12 @@ class Case(unittest.TestCase):
         self.assertEqual(call('ag3', 'grep_search', Query='x', SearchPath='src', Includes=['*.md']), {})
         self.assertEqual(call('ag4', 'mcp_codebase-memory-mcp_search_graph', project='p'), {})
         self.assertEqual(call('ag4', 'grep_search', Query='x', SearchPath='src'), {})
+        self.assertEqual(call('ag5', 'call_mcp_tool', ServerName='codebase-memory-mcp', ToolName='list_projects'), {})
+        self.assertEqual(call('ag5', 'grep_search', Query='x', SearchPath='src')['decision'], 'deny')
+        self.assertEqual(call('ag6', 'call_mcp_tool', ServerName='codebase-memory-mcp', ToolName='search_graph', Arguments={'query': 'x'}), {})
+        self.assertEqual(call('ag6', 'grep_search', Query='x', SearchPath='src'), {})
+        self.assertEqual(call('ag7', 'call_mcp_tool', ServerName='other-mcp', ToolName='search_graph'), {})
+        self.assertEqual(call('ag7', 'grep_search', Query='x', SearchPath='src')['decision'], 'deny')
 
     def test_health_summary(self):
         d = self.make()
@@ -737,6 +745,19 @@ class Case(unittest.TestCase):
         self.assertEqual(res_claude['hookSpecificOutput']['permissionDecision'], 'ask')
         self.assertNotIn(raw_secret, res_claude['hookSpecificOutput']['permissionDecisionReason'])
 
+        # Antigravity view_file uses AbsolutePath
+        res_view_ex = json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'view_file', 'args': {'AbsolutePath': env_ex}}}))[1])
+        self.assertEqual(res_view_ex, {})
+        res_view_env = json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'view_file', 'args': {'AbsolutePath': env_real}}}))[1])
+        self.assertEqual(res_view_env['decision'], 'force_ask')
+        self.assertIn('.env', res_view_env['reason'])
+        self.assertNotIn('SuperSecretProd999!', res_view_env['reason'])
+        res_view_cfg = json.loads(self.run_('hook', 'read', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'view_file', 'args': {'AbsolutePath': cfg}}}))[1])
+        self.assertEqual(res_view_cfg['decision'], 'force_ask')
+        self.assertIn('<REDACTED:len=20>', res_view_cfg['reason'])
+        self.assertNotIn(raw_secret, res_view_cfg['reason'])
+        self.assertNotIn(raw_pw, res_view_cfg['reason'])
+
         # hook_before catches new hardcoded secrets even in a brand new file
         new_file = os.path.join(d, 'new_secret.py')
         res_write = json.loads(self.run_('hook', 'before', stdin=json.dumps({'conversationId': 'c1', 'toolCall': {'name': 'write_file', 'args': {'Path': new_file, 'Content': 'api_key = "%s"\n' % raw_pw}}}))[1])
@@ -756,6 +777,51 @@ class Case(unittest.TestCase):
         self.assertNotIn(raw_secret, out)
         self.assertNotIn(raw_pw, out)
         self.assertNotIn('test_fake.py', out)
+
+    def test_antigravity_marketplace_packaging(self):
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(SCRIPT)))
+        agy_manifest_path = os.path.join(repo, '.antigravity-plugin', 'plugin.json')
+        self.assertTrue(os.path.isfile(agy_manifest_path))
+        self.assertFalse(os.path.exists(os.path.join(repo, 'plugin.json')))
+        self.assertTrue(os.path.isfile(os.path.join(repo, '.antigravity-plugin', 'README.md')))
+
+        manifests = {}
+        for rel in ('.antigravity-plugin/plugin.json', 'hooks.json', 'hooks/hooks.json', '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json'):
+            with open(os.path.join(repo, rel), encoding='utf-8') as f:
+                manifests[rel] = json.load(f)
+
+        agy = manifests['.antigravity-plugin/plugin.json']
+        for key in ('$schema', 'license', 'homepage', 'keywords', 'description', 'logo', 'suggestedPrompts'):
+            self.assertIn(key, agy)
+        self.assertLessEqual(len(agy['description']), 160)
+        self.assertLessEqual(len(agy['suggestedPrompts']), 3)
+        self.assertTrue(os.path.isfile(os.path.join(repo, agy['logo'])))
+
+        claude_agents = manifests['.claude-plugin/plugin.json'].get('agents', [])
+        self.assertIn('./agents/claude/reader.md', claude_agents)
+        self.assertTrue(os.path.isfile(os.path.join(repo, 'agents', 'claude', 'reader.md')))
+
+        self.assertTrue(os.stat(SCRIPT).st_mode & 0o111)
+
+        hooks_cfg = manifests['hooks.json']['code-mate']
+        self.assertTrue(hooks_cfg.get('enabled'))
+        search_matcher = hooks_cfg['PreToolUse'][0]['matcher']
+        self.assertIn('call_mcp_tool', search_matcher)
+        cmds = []
+        for event in ('PreToolUse', 'PostToolUse'):
+            for entry in hooks_cfg.get(event, []):
+                for h in entry.get('hooks', []):
+                    cmds.append(h['command'])
+        for h in hooks_cfg.get('Stop', []):
+            cmds.append(h['command'])
+        for cmd in cmds:
+            for bad in ('command -v', '$(', 'case ', 'printf', '/dev/null'):
+                self.assertNotIn(bad, cmd, 'POSIX-only syntax in hooks.json command: %s' % cmd)
+
+        with open(os.path.join(repo, 'skills', 'change', 'SKILL.md'), encoding='utf-8') as f:
+            fm = f.read().split('---', 2)[1]
+        self.assertIn('user-invocable: false', fm)
+        self.assertIn('disable-slash-command: true', fm)
 
 
 if __name__ == '__main__':

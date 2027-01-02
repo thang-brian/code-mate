@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "code-mate",
+  "displayName": "Code Mate",
+  "version": "0.15.0",
+  "description": "Learn codebase business logic tied to source lines, enforce edit scope and secret guards, and run blind code and security reviews.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Learn this codebase and map its main domains",
+    "How does this codebase handle [topic]?",
+    "Review my current changes for scope, side effects, and security"
+  ],
+  "author": {
+    "name": "thang-brian",
+    "url": "https://github.com/thang-brian"
+  },
+  "homepage": "https://github.com/thang-brian/code-mate",
+  "repository": "https://github.com/thang-brian/code-mate",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "codebase",
+    "business-logic",
+    "security",
+    "research"
+  ]
+}

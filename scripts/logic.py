@@ -1509,7 +1509,7 @@ def hook_tool(data):
 
 
 def hook_path(t):
-    return t.get('file_path') or t.get('Path') or t.get('TargetFile')
+    return t.get('file_path') or t.get('Path') or t.get('TargetFile') or t.get('AbsolutePath')
 
 
 def hook_cmd(t):
@@ -1636,9 +1636,16 @@ def hook_before(data):
     silent = lambda: print('{}') if agy else None
     cmd = hook_cmd(t)
     if cmd is not None:  # setting a scope that opens something: approve the list once
-        words = shlex.split(cmd)
-        i = next(k for k, w in enumerate(words) if w.endswith('logic.py'))
-        if words[i + 1] != 'scope':
+        if 'logic.py' not in cmd or 'scope' not in cmd:
+            silent()
+            return
+        try:
+            words = shlex.split(cmd)
+        except ValueError:
+            silent()
+            return
+        i = next((k for k, w in enumerate(words) if w.replace('\\', '/').endswith('logic.py')), None)
+        if i is None or i + 1 >= len(words) or words[i + 1] != 'scope':
             silent()
             return
         rest = [w for w in words[i + 2:]]
@@ -1669,7 +1676,7 @@ def hook_before(data):
     elif 'Content' in t:
         after = (before + t['Content']) if t.get('Append') else t['Content']
     elif 'CodeContent' in t:
-        after = t['CodeContent']
+        after = (before + t['CodeContent']) if t.get('Append') else t['CodeContent']
     for x in t.get('edits') or ([t] if 'old_string' in t else []):
         if x.get('old_string'):
             after = after.replace(x['old_string'], x.get('new_string', ''), -1 if x.get('replace_all') else 1)
@@ -1808,7 +1815,8 @@ def hook_stop(data):
         print(json.dumps({'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': text}}, ensure_ascii=False))
 
 
-QUERIES = re.compile(r'codebase-memory-mcp_+(search_graph|search_code|query_graph|trace_path|get_code_snippet|get_architecture|detect_changes)$')
+INDEX_QUERY_TOOLS = ('search_graph', 'search_code', 'query_graph', 'trace_path', 'get_code_snippet', 'get_architecture', 'detect_changes')
+QUERIES = re.compile(r'codebase-memory-mcp_+(' + '|'.join(INDEX_QUERY_TOOLS) + r')$')
 NOT_INDEXED = re.compile(r'(^|/)(\.code-logic|\.claude|\.agents?|\.gemini|node_modules|vendor|logs?|tmp)(/|$)|\.(log|txt|md|json|ya?ml|xml|csv|env|ini|conf|html?|tpl|twig|ejs|hbs|lock)\b', re.I)
 
 
@@ -1899,7 +1907,10 @@ def hook_search(data):
     if os.path.exists(flag):
         silent()
         return
-    used = QUERIES.search(tool) or re.search(r'codebase-memory-mcp\s+cli\s', cmd)
+    mcp_server = str(t.get('ServerName') or t.get('serverName') or t.get('server_name') or '')
+    mcp_tool = str(t.get('ToolName') or t.get('toolName') or t.get('tool_name') or '')
+    used_mcp = tool == 'call_mcp_tool' and 'codebase-memory-mcp' in mcp_server and mcp_tool in INDEX_QUERY_TOOLS
+    used = bool(QUERIES.search(tool) or used_mcp or re.search(r'codebase-memory-mcp\s+cli\s', cmd))
     pattern = None if used else broad_search(tool, t)
     if not used and pattern is None:
         silent()
@@ -2009,11 +2020,13 @@ def cmd_secrets(root, args):
 
 def cmd_hook(args):
     """Called by hooks.json. Never fails; the only thing it refuses is the first search made without the index."""
+    data = None
     try:
         data = json.load(sys.stdin)
         {'stop': hook_stop, 'before': hook_before, 'search': hook_search, 'read': hook_read}.get(args[0] if args else '', hook_touch)(data)
     except Exception:
-        pass
+        if isinstance(data, dict) and is_agy(data):
+            print('{}')
     return 0
 
 
