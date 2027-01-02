@@ -16,9 +16,9 @@ Works with any language and any codebase. The agent replies in the language you 
 
 | Component | Name / Path | Purpose |
 | --- | --- | --- |
-| Skill | `/code-mate:ask <question>` | Answer how the codebase behaves or what a planned change would affect, citing `file:line`. |
-| Skill | `/code-mate:review [target]` | Review uncommitted or branch changes for scope, side effects, security, bugs, style, and outdated rules. |
-| Skill | `/code-mate:learn [area]` | Survey a codebase or learn one domain into `.code-logic/`. |
+| Skill | `/ask <question>` | Answer how the codebase behaves or what a planned change would affect, citing `file:line`. |
+| Skill | `/review [target]` | Review uncommitted or branch changes for scope, side effects, security, bugs, style, and outdated rules. |
+| Skill | `/learn [area]` | Survey a codebase or learn one domain into `.code-logic/`. |
 | Skill | `change` (auto-triggered) | Pins down scope, checks closed places and reuse opportunities, and designs clean edits before writing code. |
 | Subagent | `reader` | Read-only code reader invoked by `code-mate` skills for blind reviews and `[VERIFIED]` checks. |
 | Hooks | `hooks.json` | Cross-platform lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`) running `scripts/logic.py`. |
@@ -32,10 +32,10 @@ Works with any language and any codebase. The agent replies in the language you 
 
 ## Quickstart
 
-1. Run `/code-mate:learn` (or ask the agent *"Learn this codebase and map its main domains"*) once in a project to create `.code-logic/` and map its main domains.
-2. Ask questions with `/code-mate:ask <topic>` (or in natural language) to get answers tied to exact lines.
+1. Run `/learn` (or ask the agent *"Learn this codebase and map its main domains"*) once in a project to create `.code-logic/` and map its main domains.
+2. Ask questions with `/ask <topic>` (or in natural language) to get answers tied to exact lines.
 3. Make changes normally—the `change` skill and scope/secret guards run automatically.
-4. Run `/code-mate:review` when finished to inspect scope, side effects, security leads, and outdated entries.
+4. Run `/review` when finished to inspect scope, side effects, security leads, and outdated entries.
 
 ### Direct CLI Usage
 
