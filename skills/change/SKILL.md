@@ -2,6 +2,7 @@
 name: change
 description: Write or change code cleanly without going beyond the request. Use before writing or editing any code, without being asked - new features, new files, fixes, refactors, and opening, closing or changing behaviour.
 user-invocable: false
+disable-slash-command: true
 ---
 
 # Change only what was asked, and write it cleanly
