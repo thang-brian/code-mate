@@ -823,6 +823,40 @@ class Case(unittest.TestCase):
         self.assertIn('user-invocable: false', fm)
         self.assertIn('disable-slash-command: true', fm)
 
+    def test_init_zipapp_runs_standalone(self):
+        self.make()
+        copy = os.path.join(self.root, '.code-logic', 'logic.py')
+        self.assertTrue(os.path.isfile(copy))
+        self.assertTrue(os.stat(copy).st_mode & 0o111)
+        for args, expected in (
+            (('check',), '0 to RE-READ'),
+            (('find', 'limit'), 'PAY-01'),
+            (('health',), 'entries: 1 (1 ok'),
+        ):
+            p = subprocess.run(
+                [sys.executable, '-B', copy] + list(args),
+                cwd=self.root,
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+            self.assertEqual(p.returncode, 0, p.stdout.decode())
+            self.assertIn(expected, p.stdout.decode())
+        # Refreshing from the zipapp copy itself must succeed
+        other = tempfile.mkdtemp()
+        try:
+            p = subprocess.run(
+                [sys.executable, '-B', copy, 'init', other],
+                cwd=other,
+                env=self.env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+            self.assertEqual(p.returncode, 0, p.stdout.decode())
+            self.assertTrue(os.path.isfile(os.path.join(other, '.code-logic', 'logic.py')))
+        finally:
+            shutil.rmtree(other, ignore_errors=True)
+
 
 if __name__ == '__main__':
     unittest.main()

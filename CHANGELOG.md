@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1] - 2027-01-02
+
+### Changed
+- Refactored the monolithic 2,069-line `scripts/logic.py` into a typed, stdlib-only Python 3.8+ package (`scripts/codemate/`) while keeping `scripts/logic.py` as a 24-line executable entrypoint with lazy imports so hook hot paths (`search`, `read`, `touch`) avoid loading `Store` or compiling unused regexes.
+- Updated `cmd_init` to bundle `codemate/` into a single self-contained executable `.code-logic/logic.py` using stdlib `zipapp`, and derived store fallback discovery from `sys.argv[0]` so copied stores continue working standalone.
+- Improved performance across review and store tracking: single-pass `diff_opcodes()` reused by line counting, `changed_names()`, and `leads()`; batched `Store.follow()` per repo and per entry file; cached per-file line hashes (`Store.line_hashes()`) and `DefaultBranch.committed()`; reused `DefaultBranch` inside `review_base()`; explicit `DefaultBranch` attribute initialization; `collections.Counter` duplicate-ID check; and short-circuit bounds in `has_text()`.
+- Added optional `CODE_MATE_DEBUG=1` traceback logging to `stderr` in `cmd_hook` while keeping default fail-safe silent behavior.
+- Added `test_init_zipapp_runs_standalone` in `tests/test_logic.py` and direct unit tests in `tests/test_codemate_units.py`.
+
+### Fixed
+- Unified `review.leads()` secret detection on `secret_match()` so dummy/placeholder values and environment variable lookups no longer trigger false positives, while `ENV_ASSIGNED` secrets are caught consistently.
+- Removed the `os.chdir()` side effect in `hook_before` by passing `cwd` explicitly to `Store.rel()` and `scope_places()`.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added
